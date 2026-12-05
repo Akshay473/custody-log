@@ -1,6 +1,6 @@
 # custody-log
 
-A small command line tool that keeps a **tamper-evident chain of custody log** for digital evidence. Python 3.8+, standard library only.
+A small command line tool that keeps a **tamper-evident chain of custody log** for digital evidence. Python 3.10+, standard library only.
 
 > Built with AI assistance as a learning and portfolio project. It is not a certified forensic tool and has not been independently audited. Do not rely on it for real legal proceedings without your own validation.
 
@@ -31,7 +31,7 @@ One JSON object per line: index, UTC timestamp, action, evidence id, filename, S
 
 ## Tested
 
-`python -m unittest discover -s tests` runs 15 tests covering: a known SHA-256 value, a correct chain, an edited entry, a removed middle entry, a removed last entry (caught only with a saved head hash), wrong-holder handovers, unknown and duplicate ids, a changed file at handover, refusing to append to a broken log, file re-hash checks, the report and the CLI exit codes. CI is set up to run them on Linux, macOS and Windows with Python 3.8 and 3.12 (see the badge or Actions tab for the current result).
+`python -m unittest discover -s tests` runs 15 tests covering: a known SHA-256 value, a correct chain, an edited entry, a removed middle entry, a removed last entry (caught only with a saved head hash), wrong-holder handovers, unknown and duplicate ids, a changed file at handover, refusing to append to a broken log, file re-hash checks, the report and the CLI exit codes. CI is set up to run them on Linux, macOS and Windows with Python 3.10 and 3.12 (see the badge or Actions tab for the current result).
 
 ## Limits (honest list)
 
