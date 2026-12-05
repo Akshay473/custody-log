@@ -1,0 +1,158 @@
+import json
+import os
+import tempfile
+import unittest
+
+from custody_log import core
+from custody_log.cli import main
+from custody_log.report import build_report
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.log = os.path.join(self.d, "log.jsonl")
+        self.f = os.path.join(self.d, "disk.img")
+        with open(self.f, "wb") as fh:
+            fh.write(b"evidence bytes")
+        core.init_log(self.log)
+
+    def lines(self):
+        with open(self.log) as fh:
+            return fh.read().splitlines()
+
+
+class TestCore(Base):
+    def test_sha256_matches_known_value(self):
+        # sha256 of b"abc"
+        p = os.path.join(self.d, "abc")
+        with open(p, "wb") as _f:
+            _f.write(b"abc")
+        self.assertEqual(core.sha256_file(p), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+
+    def test_add_and_chain_ok(self):
+        e = core.add_evidence(self.log, self.f, "Akshay", "seized")
+        self.assertEqual(e["evidence_id"], "EV-001")
+        self.assertEqual(e["prev_hash"], core.GENESIS)
+        core.handover(self.log, "EV-001", "Akshay", "Lab", "analysis", self.f)
+        entries = core.read_log(self.log)
+        self.assertEqual(core.verify_chain(entries), [])
+        self.assertEqual(entries[1]["prev_hash"], entries[0]["entry_hash"])
+
+    def test_edit_detected(self):
+        core.add_evidence(self.log, self.f, "Akshay", "seized")
+        core.handover(self.log, "EV-001", "Akshay", "Lab", "analysis")
+        ls = self.lines()
+        e = json.loads(ls[0]); e["actor"] = "Someone else"
+        ls[0] = json.dumps(e, sort_keys=True)
+        with open(self.log, "w") as _f:
+            _f.write("\n".join(ls) + "\n")
+        problems = core.verify_chain(core.read_log(self.log))
+        self.assertTrue(any("edited" in p for p in problems))
+
+    def test_middle_removal_detected(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        core.handover(self.log, "EV-001", "A", "B", "r")
+        core.handover(self.log, "EV-001", "B", "C", "r")
+        ls = self.lines()
+        del ls[1]
+        with open(self.log, "w") as _f:
+            _f.write("\n".join(ls) + "\n")
+        self.assertTrue(core.verify_chain(core.read_log(self.log)))
+
+    def test_tail_removal_needs_saved_head(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        core.handover(self.log, "EV-001", "A", "B", "r")
+        saved = core.head_hash(core.read_log(self.log))
+        ls = self.lines()[:1]
+        with open(self.log, "w") as _f:
+            _f.write("\n".join(ls) + "\n")
+        entries = core.read_log(self.log)
+        self.assertEqual(core.verify_chain(entries), [])  # known limit
+        self.assertTrue(core.verify_chain(entries, saved))  # caught with saved head
+
+    def test_wrong_holder_rejected(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        with self.assertRaises(core.CustodyError):
+            core.handover(self.log, "EV-001", "Z", "B", "r")
+
+    def test_unknown_id_and_duplicate_id(self):
+        with self.assertRaises(core.CustodyError):
+            core.handover(self.log, "EV-009", "A", "B", "r")
+        core.add_evidence(self.log, self.f, "A", "r", "X1")
+        with self.assertRaises(core.CustodyError):
+            core.add_evidence(self.log, self.f, "A", "r", "X1")
+
+    def test_handover_rehash_mismatch(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        with open(self.f, "ab") as _f:
+            _f.write(b"tampered")
+        with self.assertRaises(core.CustodyError):
+            core.handover(self.log, "EV-001", "A", "B", "r", self.f)
+
+    def test_append_refused_on_broken_log(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        ls = self.lines()
+        e = json.loads(ls[0]); e["reason"] = "x"
+        with open(self.log, "w") as _f:
+            _f.write(json.dumps(e, sort_keys=True) + "\n")
+        with self.assertRaises(core.CustodyError):
+            core.handover(self.log, "EV-001", "A", "B", "r")
+
+    def test_check_files(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        entries = core.read_log(self.log)
+        self.assertEqual(core.check_files(entries, self.d)[0], [])
+        with open(self.f, "ab") as _f:
+            _f.write(b"x")
+        self.assertEqual(len(core.check_files(entries, self.d)[0]), 1)
+        os.remove(self.f)
+        self.assertEqual(core.check_files(entries, self.d)[2], ["EV-001"])
+
+    def test_missing_log(self):
+        with self.assertRaises(core.CustodyError):
+            core.read_log(os.path.join(self.d, "nope"))
+
+
+class TestReportAndCli(Base):
+    def test_report_contents(self):
+        core.add_evidence(self.log, self.f, "A", "seized | disk")
+        core.handover(self.log, "EV-001", "A", "B", "analysis")
+        text = build_report(core.read_log(self.log))
+        self.assertIn("INTACT", text)
+        self.assertIn("EV-001: disk.img", text)
+        self.assertIn("Current holder: B", text)
+        self.assertNotIn("seized | disk", text)  # pipe escaped for the table
+
+    def test_report_flags_broken(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        e = json.loads(self.lines()[0]); e["to"] = "X"
+        with open(self.log, "w") as _f:
+            _f.write(json.dumps(e, sort_keys=True) + "\n")
+        self.assertIn("BROKEN", build_report(core.read_log(self.log)))
+
+    def test_cli_flow(self):
+        log2 = os.path.join(self.d, "c.jsonl")
+        self.assertEqual(main(["--log", log2, "init"]), 0)
+        self.assertEqual(main(["--log", log2, "add", self.f, "--actor", "A", "--reason", "r"]), 0)
+        self.assertEqual(main(["--log", log2, "handover", "EV-001", "--from", "A", "--to", "B", "--reason", "r"]), 0)
+        self.assertEqual(main(["--log", log2, "verify", "--check-files", self.d]), 0)
+        out = os.path.join(self.d, "r.md")
+        self.assertEqual(main(["--log", log2, "report", "--out", out]), 0)
+        self.assertTrue(os.path.getsize(out) > 0)
+        with open(log2, "a") as _f:
+            _f.write("garbage\n")
+        self.assertEqual(main(["--log", log2, "verify"]), 2)
+
+    def test_cli_verify_fail_exit_code(self):
+        log2 = os.path.join(self.d, "c.jsonl")
+        main(["--log", log2, "init"])
+        main(["--log", log2, "add", self.f, "--actor", "A", "--reason", "r"])
+        e = json.loads(open(log2).read().splitlines()[0]); e["actor"] = "Z"
+        with open(log2, "w") as _f:
+            _f.write(json.dumps(e, sort_keys=True) + "\n")
+        self.assertEqual(main(["--log", log2, "verify"]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
