@@ -12,6 +12,7 @@ A small command line tool that keeps a **tamper-evident chain of custody log** f
 - `head`: prints the current head hash. Save it somewhere separate (a note, an email, a ticket).
 - `report`: writes a Markdown custody report with the full history per item.
 - `list`: prints all entries.
+- `profile`: shows an organisation's custody format, or lists the ones it can find. `--profile` on `add`, `handover` and `report` switches to that format (see below).
 
 ## Quick start
 
@@ -25,13 +26,50 @@ python -m custody_log --log case1.jsonl report --out report.md
 
 A worked example with made-up data is in `samples/demo/` (`sample-log.jsonl` and the generated `sample-report.md`).
 
+## Organisation formats (profiles)
+
+Every lab prints its own custody form. A profile is a plain JSON file that says which extra fields an organisation needs, which of them are required, and how the report's columns read. Switch format with `--profile`:
+
+```
+python -m custody_log --log case1.jsonl add disk.img --actor "Akshay" --reason "Collected at scene" \
+  --profile example-lab --field "case_number=CR-12/2026" --field "exhibit_number=P-1" \
+  --field "io_name=Inspector R. Rao"
+python -m custody_log --log case1.jsonl handover EV-001 --from "Akshay" --to "Lab analyst" \
+  --reason "Analysis" --profile example-lab --field "seal_number=SEAL-4471"
+python -m custody_log --log case1.jsonl report --profile example-lab --out report.md
+```
+
+`--profile` takes a path to a JSON file, or a name looked up at `profiles/<name>.json` (relative to where you run the command) and then `~/.custody-log/profiles/<name>.json`. `custody-log profile <name>` prints a profile's fields and the file it loaded; `custody-log profile` lists the profiles it can find. Two examples ship in `profiles/`, and `samples/profile-demo/` has a log and a report written with one of them.
+
+The shape of a profile:
+
+```json
+{
+  "name": "Example Lab",
+  "title": "Chain of custody report - Example Lab format",
+  "fields": [
+    {"key": "case_number", "label": "Case number", "required_on": ["add"]},
+    {"key": "seal_number", "label": "Seal number", "required_on": ["handover"]}
+  ],
+  "columns": ["index", "timestamp", "action", "from", "to", "case_number", "seal_number", "reason"]
+}
+```
+
+- `fields` are extra values recorded on an entry. `key` is lowercase letters, digits and underscores, and cannot reuse a log field name. `required_on` lists `add`, `handover`, or both; a missing required field stops the entry from being written. Leave `required_on` out for an optional field. Values go in with `--field key=value`, repeatable.
+- `columns` sets the report's column order. Built-in columns are index, timestamp, action, evidence_id, filename, sha256, size_bytes, actor, from, to, reason and rehashed; any profile field key can be added. A stored field the profile does not list still prints, at the end of the table, so a profile cannot hide what was recorded.
+- `title` is optional; without it the report keeps the generic title.
+
+A profile never touches hashing. Field values are stored inside the entry, so they are covered by `entry_hash` like every other value, and `verify` never needs a profile. A log can mix entries written under different profiles; each entry keeps the fields it was given.
+
+Limits: a profile decides which fields are required and how the report reads, not whether the values are true. Nothing checks that a case number exists or that a seal number matches a real seal, and nothing stops someone editing the profile file. The report prints the profile file's own SHA-256, so it can be kept with the report to show which format was used.
+
 ## Log format
 
-One JSON object per line: index, UTC timestamp, action, evidence id, filename, SHA-256, size, actor, from, to, reason, `prev_hash`, `entry_hash`. `entry_hash` is the SHA-256 of the entry's canonical JSON (sorted keys, no spaces) without the `entry_hash` field. The first entry's `prev_hash` is 64 zeros.
+One JSON object per line: index, UTC timestamp, action, evidence id, filename, SHA-256, size, actor, from, to, reason, `prev_hash`, `entry_hash`. `entry_hash` is the SHA-256 of the entry's canonical JSON (sorted keys, no spaces) without the `entry_hash` field. An entry written under a profile also carries a `fields` object with that profile's values; it is hashed with the rest of the entry like any other key. The first entry's `prev_hash` is 64 zeros.
 
 ## Tested
 
-`python -m unittest discover -s tests` runs 15 tests covering: a known SHA-256 value, a correct chain, an edited entry, a removed middle entry, a removed last entry (caught only with a saved head hash), wrong-holder handovers, unknown and duplicate ids, a changed file at handover, refusing to append to a broken log, file re-hash checks, the report and the CLI exit codes. CI is set up to run them on Linux, macOS and Windows with Python 3.10 and 3.12 (see the badge or Actions tab for the current result).
+`python -m unittest discover -s tests` runs 39 tests covering: a known SHA-256 value, a correct chain, an edited entry, a removed middle entry, a removed last entry (caught only with a saved head hash), wrong-holder handovers, unknown and duplicate ids, a changed file at handover, refusing to append to a broken log, file re-hash checks, the report and the CLI exit codes. The profile tests cover loading by name and by path, rejecting a profile field that shadows a log field, required fields on add and on handover only, unknown and empty field values, fields staying covered by the entry hash, verification without a profile, and the report's column order and format line. CI is set up to run them on Linux, macOS and Windows with Python 3.10 and 3.12 (see the badge or Actions tab for the current result).
 
 ## Limits (honest list)
 

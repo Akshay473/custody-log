@@ -2,7 +2,7 @@ import argparse
 import os
 import sys
 
-from . import __version__, core
+from . import __version__, core, profile as profiles
 from .report import build_report
 
 
@@ -19,6 +19,9 @@ def main(argv=None):
     a.add_argument("--actor", required=True, help="person adding the item (becomes first holder)")
     a.add_argument("--reason", required=True)
     a.add_argument("--id", dest="evidence_id", help="evidence id (default EV-001, EV-002, ...)")
+    a.add_argument("--profile", help="organisation format: a JSON file or a name in profiles/")
+    a.add_argument("--field", action="append", metavar="KEY=VALUE",
+                   help="extra field required by the profile (repeatable)")
 
     h = sub.add_parser("handover", help="record a handover of an item to another person")
     h.add_argument("evidence_id")
@@ -26,6 +29,9 @@ def main(argv=None):
     h.add_argument("--to", dest="to_person", required=True)
     h.add_argument("--reason", required=True)
     h.add_argument("--file", help="re-hash this file at handover and require it to match")
+    h.add_argument("--profile", help="organisation format: a JSON file or a name in profiles/")
+    h.add_argument("--field", action="append", metavar="KEY=VALUE",
+                   help="extra field required by the profile (repeatable)")
 
     sub.add_parser("list", help="print all entries")
 
@@ -37,7 +43,11 @@ def main(argv=None):
 
     r = sub.add_parser("report", help="write a Markdown custody report")
     r.add_argument("--out", help="output file (default: print)")
-    r.add_argument("--title", default="Chain of custody report")
+    r.add_argument("--title", help="report title (default: the profile's title, or a generic one)")
+    r.add_argument("--profile", help="organisation format: a JSON file or a name in profiles/")
+
+    pr = sub.add_parser("profile", help="show an organisation format, or list the ones found")
+    pr.add_argument("name", nargs="?", help="profile name or path (omit to list profiles)")
 
     args = p.parse_args(argv)
     try:
@@ -47,19 +57,40 @@ def main(argv=None):
         return 2
 
 
+def _profile(spec):
+    return profiles.load_profile(spec) if spec else None
+
+
+def _fields(args, prof, action):
+    values = profiles.parse_pairs(getattr(args, "field", None), prof)
+    if prof is not None:
+        profiles.check_required(prof, action, values)
+    return values
+
+
 def run(args):
     if args.cmd == "init":
         core.init_log(args.log)
         print("created %s" % args.log)
     elif args.cmd == "add":
-        e = core.add_evidence(args.log, args.file, args.actor, args.reason, args.evidence_id)
+        prof = _profile(args.profile)
+        values = _fields(args, prof, "add")
+        e = core.add_evidence(args.log, args.file, args.actor, args.reason, args.evidence_id,
+                              extra_fields=values)
         print("%s added: %s sha256=%s" % (e["evidence_id"], e["filename"], e["sha256"]))
     elif args.cmd == "handover":
-        e = core.handover(args.log, args.evidence_id, args.from_person, args.to_person, args.reason, args.file)
+        prof = _profile(args.profile)
+        values = _fields(args, prof, "handover")
+        e = core.handover(args.log, args.evidence_id, args.from_person, args.to_person, args.reason,
+                          args.file, extra_fields=values)
         print("%s handed from %s to %s (entry %d)" % (e["evidence_id"], e["from"], e["to"], e["index"]))
     elif args.cmd == "list":
         for e in core.read_log(args.log):
-            print("%d %s %s %s %s -> %s %s" % (e["index"], e["timestamp"], e["action"], e["evidence_id"], e["from"] or "-", e["to"], e["reason"]))
+            extra = ""
+            if e.get("fields"):
+                extra = " " + " ".join("%s=%s" % (k, e["fields"][k]) for k in sorted(e["fields"]))
+            print("%d %s %s %s %s -> %s %s%s" % (e["index"], e["timestamp"], e["action"], e["evidence_id"],
+                                                 e["from"] or "-", e["to"], e["reason"], extra))
     elif args.cmd == "head":
         print(core.head_hash(core.read_log(args.log)))
     elif args.cmd == "verify":
@@ -76,13 +107,48 @@ def run(args):
             return 1
         print("OK: %d entries, chain intact" % len(entries))
     elif args.cmd == "report":
-        text = build_report(core.read_log(args.log), args.title)
+        prof = _profile(args.profile)
+        text = build_report(core.read_log(args.log), args.title, prof)
         if args.out:
             with open(args.out, "w", encoding="utf-8") as f:
                 f.write(text)
             print("wrote %s" % args.out)
         else:
             print(text, end="")
+    elif args.cmd == "profile":
+        if args.name:
+            prof = profiles.load_profile(args.name)
+            print("name: %s" % prof.name)
+            print("file: %s" % prof.path)
+            print("sha256: %s" % prof.sha256)
+            print("title: %s" % prof.title)
+            print("columns: %s" % ", ".join(prof.columns))
+            if prof.fields:
+                print("fields:")
+                for f in prof.fields:
+                    req = ", ".join(f["required_on"]) or "optional"
+                    print("  %s (%s) - required on: %s" % (f["key"], f["label"], req))
+            else:
+                print("fields: none")
+        else:
+            found = []
+            for d in profiles.SEARCH_DIRS:
+                d = os.path.expanduser(d)
+                if os.path.isdir(d):
+                    for name in sorted(os.listdir(d)):
+                        if name.endswith(".json"):
+                            found.append(os.path.join(d, name))
+            if not found:
+                print("no profiles found (looked in %s)" % ", ".join(
+                    os.path.expanduser(d) for d in profiles.SEARCH_DIRS))
+            else:
+                for path in found:
+                    try:
+                        prof = profiles.load_profile(path)
+                    except core.CustodyError as e:
+                        print("%s (invalid: %s)" % (path, e))
+                        continue
+                    print("%s - %s" % (prof.name, path))
     return 0
 
 

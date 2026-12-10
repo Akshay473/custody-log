@@ -1,0 +1,7 @@
+{
+  "name": "Example Minimal",
+  "fields": [
+    {"key": "case_number", "label": "Case number"}
+  ],
+  "columns": ["index", "timestamp", "action", "from", "to", "reason", "case_number"]
+}

@@ -1,19 +1,58 @@
-"""Markdown custody report."""
+"""Markdown custody report.
+
+With a profile, the report follows that organisation's column order and names
+the format it used, including the profile file's own SHA-256. Columns a profile
+does not mention but an entry does carry are still printed, so nothing recorded
+is hidden by a profile.
+"""
 from .core import head_hash, verify_chain
 
+DEFAULT_TITLE = "Chain of custody report"
 
-def build_report(entries, title="Chain of custody report"):
+
+def _cell(value):
+    if value is None:
+        return ""
+    return str(value).replace("|", "/").replace("\n", " ")
+
+
+def _columns(entries, profile):
+    if profile is None:
+        return ["index", "timestamp", "action", "from", "to", "reason"]
+    columns = list(profile.columns)
+    for e in entries:
+        for key in sorted(e.get("fields", {})):
+            if key not in columns:
+                columns.append(key)
+    return columns
+
+
+def _value(entry, key):
+    if key == "from":
+        return entry.get("from") or "-"
+    if key in entry:
+        return entry.get(key)
+    return entry.get("fields", {}).get(key, "")
+
+
+def build_report(entries, title=None, profile=None):
     problems = verify_chain(entries)
     status = "INTACT" if not problems else "BROKEN"
+    if title is None:
+        title = profile.title if profile is not None else DEFAULT_TITLE
     lines = ["# " + title, ""]
     lines.append("Log integrity: **%s** (%d entries)" % (status, len(entries)))
     lines.append("")
     lines.append("Head hash: `%s`" % head_hash(entries))
     lines.append("")
+    if profile is not None:
+        lines.append("Format: %s (profile sha256 `%s`)" % (profile.name, profile.sha256))
+        lines.append("")
     if problems:
         lines.append("Problems found:")
         lines.extend("- " + p for p in problems)
         lines.append("")
+    columns = _columns(entries, profile)
     ids = []
     for e in entries:
         if e["evidence_id"] not in ids:
@@ -27,12 +66,14 @@ def build_report(entries, title="Chain of custody report"):
         lines.append("- Size: %d bytes" % first["size_bytes"])
         lines.append("- Current holder: %s" % rows[-1]["to"])
         lines.append("")
-        lines.append("| # | Time (UTC) | Action | From | To | Reason |")
-        lines.append("|---|---|---|---|---|---|")
+        if profile is not None:
+            lines.append("| " + " | ".join(profile.label(c) for c in columns) + " |")
+            lines.append("|" + "---|" * len(columns))
+        else:
+            lines.append("| # | Time (UTC) | Action | From | To | Reason |")
+            lines.append("|---|---|---|---|---|---|")
         for e in rows:
-            lines.append("| %d | %s | %s | %s | %s | %s |" % (
-                e["index"], e["timestamp"], e["action"], e["from"] or "-", e["to"],
-                str(e["reason"]).replace("|", "/")))
+            lines.append("| " + " | ".join(_cell(_value(e, c)) for c in columns) + " |")
         lines.append("")
     lines.append("This report was generated from the log. It shows the log has not been edited since the head hash above was produced; it does not prove who the people named are.")
     return "\n".join(lines) + "\n"
