@@ -2,7 +2,7 @@ import argparse
 import os
 import sys
 
-from . import __version__, core, profile as profiles, signing
+from . import __version__, core, importers, profile as profiles, signing
 from .pdf import build_pdf
 from .report import build_report
 
@@ -61,6 +61,19 @@ def main(argv=None):
     r.add_argument("--profile", help="organisation format: a JSON file or a name in profiles/")
 
     sub.add_parser("cases", help="list the cases in the log and their exhibits")
+
+    im = sub.add_parser("import", help="create entries from a lab register (.csv or .xlsx)")
+    im.add_argument("register", help="the register file")
+    im.add_argument("--dir", metavar="DIR", help="folder holding the evidence files named in the register")
+    im.add_argument("--map", action="append", metavar="FIELD=COLUMN",
+                    help="which column holds what (evidence_id, filename, actor, reason, case_id, timestamp)")
+    im.add_argument("--actor", help="holder to use when the register has no holder column")
+    im.add_argument("--case", dest="case_id", help="case id to use when the register has no case column")
+    im.add_argument("--sheet", type=int, default=1, metavar="N", help="worksheet number for .xlsx (default 1)")
+    im.add_argument("--allow-missing-files", action="store_true",
+                    help="record rows whose file is not in --dir, marked as not hashed")
+    im.add_argument("--dry-run", action="store_true", help="show what would be imported and write nothing")
+    im.add_argument("--sign", metavar="KEYFILE", help="sign the entries with this key")
 
     k = sub.add_parser("key", help="make or list the keys used to sign entries")
     ksub = k.add_subparsers(dest="key_cmd", required=True)
@@ -184,6 +197,42 @@ def run(args):
             print("wrote %s" % args.out)
         else:
             print(text, end="")
+    elif args.cmd == "import":
+        headers, rows = importers.read_register(args.register, args.sheet - 1)
+        mapping = importers.guess_mapping(headers)
+        mapping.update(importers.parse_mapping(args.map))
+        plans, skipped, _problems = importers.plan(headers, rows, mapping, args.dir, args.actor, args.case_id)
+        signer = _signer(args)
+        existing = {e.get("evidence_id") for e in core.read_log(args.log)}
+        clashes = [p["evidence_id"] for p in plans if p["evidence_id"] in existing]
+        if clashes:
+            raise core.CustodyError(
+                "these exhibit ids are already in the log: %s (nothing was imported)"
+                % ", ".join(clashes[:10]))
+        hashed = [p for p in plans if p["path"]]
+        unhashed = [p for p in plans if not p["path"]]
+        if args.dry_run:
+            print("would import %d entries: %d with a file hashed, %d without a file"
+                  % (len(plans), len(hashed), len(unhashed)))
+        else:
+            for p in hashed:
+                core.add_evidence(args.log, p["path"], p["actor"], p["reason"], p["evidence_id"],
+                                  case_id=p["case_id"], sign_with=signer, timestamp=p["timestamp"] or None)
+            if args.allow_missing_files:
+                for p in unhashed:
+                    core.add_record(args.log, p["filename"], p["actor"], p["reason"], p["evidence_id"],
+                                    case_id=p["case_id"], sign_with=signer, timestamp=p["timestamp"] or None)
+            print("imported %d entries: %d with a file hashed, %d without a file"
+                  % (len(hashed) + (len(unhashed) if args.allow_missing_files else 0),
+                     len(hashed), len(unhashed) if args.allow_missing_files else 0))
+        if unhashed and not args.allow_missing_files:
+            print("not imported, no file found in %s: %d rows (%s)"
+                  % (args.dir or "the evidence folder", len(unhashed),
+                     ", ".join(p["evidence_id"] for p in unhashed[:10])
+                     + (", ..." if len(unhashed) > 10 else "")))
+            print("pass --allow-missing-files to record them anyway, marked as not hashed")
+        for n, why in skipped:
+            print("skipped row %d: %s" % (n, why))
     elif args.cmd == "key":
         if args.key_cmd == "new":
             public = signing.new_key(args.name, args.key, args.keys)

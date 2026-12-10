@@ -12,6 +12,7 @@ A small command line tool that keeps a **tamper-evident chain of custody log** f
 - `head`: prints the current head hash. Save it somewhere separate (a note, an email, a ticket).
 - `report`: writes a Markdown custody report with the full history per item, or the same report as a PDF with `--pdf out.pdf`.
 - `list`: prints all entries.
+- `import`: creates entries from a lab's CSV or XLSX register (see below).
 - `key`: makes a signing key for a person, or lists the public keys on file. `--sign keyfile` on `add` and `handover` signs an entry (see below).
 - `profile`: shows an organisation's custody format, or lists the ones it can find. `--profile` on `add`, `handover` and `report` switches to that format (see below).
 
@@ -118,13 +119,32 @@ The signature code is Ed25519 written out in `custody_log/ed25519.py`, following
 Limits: a valid signature shows the entry was signed with the key listed under that name, and that the entry has not changed since. It does not prove the person is who the name says, it does not stop someone who holds the key from signing as them, and there is no certificate authority, no timestamping and no revocation. Keep the secret key file private: if it leaks, anyone can sign as that name. This Ed25519 code is a small implementation written for this project and checked against the RFC vectors; it is not an audited library, so for anything that matters to a court or a client, sign and verify with a reviewed library.
 
 
+## Importing an existing register
+
+A lab already has its register in a spreadsheet. `import` turns it into entries instead of retyping them:
+
+```
+python -m custody_log --log case1.jsonl import register.csv --dir evidence/
+python -m custody_log --log case1.jsonl import register.xlsx --dir evidence/ --sheet 1
+```
+
+- Reads `.csv` (comma separated, first row is the header) and `.xlsx`, both with the standard library only. The old binary `.xls` and `.tsv` are not supported.
+- Column names are guessed from the usual ones (Exhibit No, Description, Collected by, Case No, Date). `--map field=Column` overrides any of them; the fields are `evidence_id`, `filename`, `actor`, `reason`, `case_id` and `timestamp`.
+- Each row becomes an `add` entry. If a file named after the exhibit id is in `--dir`, it is hashed. A row whose file is not there is listed and skipped; `--allow-missing-files` records it anyway, with no hash, and both the entry and the report say "not hashed (recorded from a register, no file)".
+- `--dry-run` prints what would happen and writes nothing. Duplicate ids inside the register are skipped with a note. An id that is already in the log stops the whole import before anything is written.
+- `--sign keyfile` signs the imported entries.
+- `samples/register-demo/` has a CSV and an XLSX of the same register, two evidence files, and the log and report they produce.
+
+Limits: the import trusts the register. Names, descriptions and dates are recorded as typed there; nothing checks them, and a date like `09/12/2026` is stored as text, not parsed into a real date. Nothing proves the file in `--dir` is the item the register describes - that holds only if whoever imported it checked. An `.xlsx` cell holding a formula imports the value Excel last saved, so a file that was never opened in Excel can import blanks. Nothing stops importing the same register twice into two different logs.
+
+
 ## Log format
 
 One JSON object per line: index, UTC timestamp, action, evidence id, filename, SHA-256, size, actor, from, to, reason, `prev_hash`, `entry_hash`. `entry_hash` is the SHA-256 of the entry's canonical JSON (sorted keys, no spaces) without the `entry_hash` field. An entry written under a profile also carries a `fields` object with that profile's values; it is hashed with the rest of the entry like any other key. The first entry's `prev_hash` is 64 zeros.
 
 ## Tested
 
-`python -m unittest discover -s tests` runs 100 tests covering: a known SHA-256 value, a correct chain, an edited entry, a removed middle entry, a removed last entry (caught only with a saved head hash), wrong-holder handovers, unknown and duplicate ids, a changed file at handover, refusing to append to a broken log, file re-hash checks, the report and the CLI exit codes. The profile tests cover loading by name and by path, rejecting a profile field that shadows a log field, required fields on add and on handover only, unknown and empty field values, fields staying covered by the entry hash, verification without a profile, and the report's column order and format line. The PDF tests check the file structure (xref offsets, page count, escaping), the content it carries, a broken chain being reported, profile columns, word wrapping, and characters outside Latin-1. The case tests cover per-exhibit chains, handovers inheriting a case, verifying one exhibit on its own, the case column in Markdown and PDF, and old logs without cases still verifying. The signing tests run the four RFC 8032 Ed25519 vectors and cover key files, signing, the two different tamper checks, unknown signers, a signature from another key, `--require-signatures`, and the report's signature line. CI is set up to run them on Linux, macOS and Windows with Python 3.10 and 3.12 (see the badge or Actions tab for the current result).
+`python -m unittest discover -s tests` runs 118 tests covering: a known SHA-256 value, a correct chain, an edited entry, a removed middle entry, a removed last entry (caught only with a saved head hash), wrong-holder handovers, unknown and duplicate ids, a changed file at handover, refusing to append to a broken log, file re-hash checks, the report and the CLI exit codes. The profile tests cover loading by name and by path, rejecting a profile field that shadows a log field, required fields on add and on handover only, unknown and empty field values, fields staying covered by the entry hash, verification without a profile, and the report's column order and format line. The PDF tests check the file structure (xref offsets, page count, escaping), the content it carries, a broken chain being reported, profile columns, word wrapping, and characters outside Latin-1. The case tests cover per-exhibit chains, handovers inheriting a case, verifying one exhibit on its own, the case column in Markdown and PDF, and old logs without cases still verifying. The signing tests run the four RFC 8032 Ed25519 vectors and cover key files, signing, the two different tamper checks, unknown signers, a signature from another key, `--require-signatures`, and the report's signature line. The import tests cover CSV and XLSX reading, column guessing and `--map`, dry runs, missing files with and without `--allow-missing-files`, duplicate ids inside the register and already in the log, and signing imported entries. CI is set up to run them on Linux, macOS and Windows with Python 3.10 and 3.12 (see the badge or Actions tab for the current result).
 
 ## Limits (honest list)
 
