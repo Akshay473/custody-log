@@ -33,7 +33,10 @@ def sha256_file(path):
 
 
 def compute_entry_hash(entry):
-    body = {k: v for k, v in entry.items() if k != "entry_hash"}
+    # The signature is not part of the hashed body: it signs the hash, so
+    # including it would be circular. signed_by is hashed, so it cannot be
+    # swapped without breaking both checks.
+    body = {k: v for k, v in entry.items() if k not in ("entry_hash", "signature")}
     data = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
@@ -83,7 +86,7 @@ def case_of(entries, evidence_id):
     return case
 
 
-def _append(path, fields, timestamp=None):
+def _append(path, fields, timestamp=None, sign_with=None):
     entries = read_log(path)
     problems = verify_chain(entries)
     if problems:
@@ -94,14 +97,20 @@ def _append(path, fields, timestamp=None):
     }
     entry.update(fields)
     entry["prev_hash"] = head_hash(entries)
+    if sign_with is not None:
+        # signed_by is part of the hashed body; only the signature sits outside it.
+        entry["signed_by"] = sign_with[0]
     entry["entry_hash"] = compute_entry_hash(entry)
+    if sign_with is not None:
+        from .signing import sign_entry
+        sign_entry(entry, sign_with[0], sign_with[1])
     with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(entry, sort_keys=True, ensure_ascii=False) + "\n")
     return entry
 
 
 def add_evidence(path, file_path, actor, reason, evidence_id=None, timestamp=None, extra_fields=None,
-                 case_id=None):
+                 case_id=None, sign_with=None):
     if not os.path.isfile(file_path):
         raise CustodyError("file not found: %s" % file_path)
     entries = read_log(path)
@@ -126,11 +135,11 @@ def add_evidence(path, file_path, actor, reason, evidence_id=None, timestamp=Non
         fields["prev_exhibit_hash"] = GENESIS
     if extra_fields:
         fields["fields"] = dict(sorted(extra_fields.items()))
-    return _append(path, fields, timestamp)
+    return _append(path, fields, timestamp, sign_with)
 
 
 def handover(path, evidence_id, from_person, to_person, reason, file_path=None, timestamp=None,
-             extra_fields=None, case_id=None):
+             extra_fields=None, case_id=None, sign_with=None):
     entries = read_log(path)
     adds = [e for e in entries if e.get("evidence_id") == evidence_id and e.get("action") == "add"]
     if not adds:
@@ -166,7 +175,7 @@ def handover(path, evidence_id, from_person, to_person, reason, file_path=None, 
         fields["prev_exhibit_hash"] = exhibit_prev(entries, evidence_id)
     if extra_fields:
         fields["fields"] = dict(sorted(extra_fields.items()))
-    return _append(path, fields, timestamp)
+    return _append(path, fields, timestamp, sign_with)
 
 
 def current_holder(entries, evidence_id):
@@ -177,7 +186,7 @@ def current_holder(entries, evidence_id):
     return holder
 
 
-def verify_chain(entries, expected_head=None):
+def verify_chain(entries, expected_head=None, keys=None, require_signatures=False):
     """Return a list of problem strings (empty list means the chain is intact)."""
     problems = []
     prev = GENESIS
@@ -199,6 +208,14 @@ def verify_chain(entries, expected_head=None):
                     "entry %d: prev_exhibit_hash does not match the previous entry for %s" % (i, eid))
         if eid is not None:
             last[eid] = e.get("entry_hash")
+    if keys is not None or require_signatures:
+        from .signing import check_entry
+        for e in entries:
+            if "signature" in e:
+                if keys is not None:
+                    problems.extend(check_entry(e, keys))
+            elif require_signatures:
+                problems.append("entry %s: not signed (signatures were required)" % e.get("index"))
     if expected_head is not None and head_hash(entries) != expected_head:
         problems.append("head hash %s does not match the expected head %s (entries removed or replaced?)" % (head_hash(entries), expected_head))
     return problems
