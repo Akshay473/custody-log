@@ -138,6 +138,39 @@ def add_evidence(path, file_path, actor, reason, evidence_id=None, timestamp=Non
     return _append(path, fields, timestamp, sign_with)
 
 
+def add_record(path, filename, actor, reason, evidence_id=None, case_id=None, extra_fields=None,
+               sign_with=None, timestamp=None):
+    """Record an exhibit from a register when there is no file to hash.
+
+    The entry says so: sha256 is empty and a no_file field is set. Nothing
+    pretends a file was hashed.
+    """
+    entries = read_log(path)
+    existing = {e.get("evidence_id") for e in entries}
+    if evidence_id is None:
+        evidence_id = "EV-%03d" % (len({e["evidence_id"] for e in entries}) + 1)
+    if evidence_id in existing:
+        raise CustodyError("evidence id already used: %s" % evidence_id)
+    fields = {
+        "action": "add",
+        "evidence_id": evidence_id,
+        "filename": os.path.basename(filename),
+        "sha256": "",
+        "size_bytes": 0,
+        "actor": actor,
+        "from": "",
+        "to": actor,
+        "reason": reason,
+    }
+    if case_id:
+        fields["case_id"] = case_id
+        fields["prev_exhibit_hash"] = GENESIS
+    merged = dict(extra_fields or {})
+    merged["no_file"] = "true"
+    fields["fields"] = dict(sorted(merged.items()))
+    return _append(path, fields, timestamp, sign_with)
+
+
 def handover(path, evidence_id, from_person, to_person, reason, file_path=None, timestamp=None,
              extra_fields=None, case_id=None, sign_with=None):
     entries = read_log(path)
@@ -267,6 +300,8 @@ def check_files(entries, base_dir):
         if e.get("action") == "add":
             seen[e["evidence_id"]] = e
     for eid, e in seen.items():
+        if not e.get("sha256"):
+            continue
         p = os.path.join(base_dir, e["filename"])
         if not os.path.isfile(p):
             missing.append(eid)
