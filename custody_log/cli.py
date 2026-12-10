@@ -3,6 +3,7 @@ import os
 import sys
 
 from . import __version__, core, profile as profiles
+from .pdf import build_pdf
 from .report import build_report
 
 
@@ -43,6 +44,7 @@ def main(argv=None):
 
     r = sub.add_parser("report", help="write a Markdown custody report")
     r.add_argument("--out", help="output file (default: print)")
+    r.add_argument("--pdf", metavar="PATH", help="also write the report as a PDF file")
     r.add_argument("--title", help="report title (default: the profile's title, or a generic one)")
     r.add_argument("--profile", help="organisation format: a JSON file or a name in profiles/")
 
@@ -108,7 +110,12 @@ def run(args):
         print("OK: %d entries, chain intact" % len(entries))
     elif args.cmd == "report":
         prof = _profile(args.profile)
-        text = build_report(core.read_log(args.log), args.title, prof)
+        entries = core.read_log(args.log)
+        text = build_report(entries, args.title, prof)
+        if args.pdf:
+            with open(args.pdf, "wb") as f:
+                f.write(build_pdf(entries, args.title, prof))
+            print("wrote %s" % args.pdf)
         if args.out:
             with open(args.out, "w", encoding="utf-8") as f:
                 f.write(text)
