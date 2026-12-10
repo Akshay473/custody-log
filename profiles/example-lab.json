@@ -1,0 +1,46 @@
+{
+  "name": "Example Lab",
+  "title": "Chain of custody report - Example Lab format",
+  "fields": [
+    {
+      "key": "case_number",
+      "label": "Case number",
+      "required_on": [
+        "add"
+      ]
+    },
+    {
+      "key": "exhibit_number",
+      "label": "Exhibit number",
+      "required_on": [
+        "add"
+      ]
+    },
+    {
+      "key": "io_name",
+      "label": "Investigating officer",
+      "required_on": [
+        "add"
+      ]
+    },
+    {
+      "key": "seal_number",
+      "label": "Seal number",
+      "required_on": [
+        "handover"
+      ]
+    }
+  ],
+  "columns": [
+    "index",
+    "timestamp",
+    "action",
+    "from",
+    "to",
+    "case_number",
+    "exhibit_number",
+    "io_name",
+    "seal_number",
+    "reason"
+  ]
+}

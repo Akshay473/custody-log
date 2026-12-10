@@ -82,7 +82,7 @@ def _append(path, fields, timestamp=None):
     return entry
 
 
-def add_evidence(path, file_path, actor, reason, evidence_id=None, timestamp=None):
+def add_evidence(path, file_path, actor, reason, evidence_id=None, timestamp=None, extra_fields=None):
     if not os.path.isfile(file_path):
         raise CustodyError("file not found: %s" % file_path)
     entries = read_log(path)
@@ -102,10 +102,12 @@ def add_evidence(path, file_path, actor, reason, evidence_id=None, timestamp=Non
         "to": actor,
         "reason": reason,
     }
+    if extra_fields:
+        fields["fields"] = dict(sorted(extra_fields.items()))
     return _append(path, fields, timestamp)
 
 
-def handover(path, evidence_id, from_person, to_person, reason, file_path=None, timestamp=None):
+def handover(path, evidence_id, from_person, to_person, reason, file_path=None, timestamp=None, extra_fields=None):
     entries = read_log(path)
     adds = [e for e in entries if e.get("evidence_id") == evidence_id and e.get("action") == "add"]
     if not adds:
@@ -135,6 +137,8 @@ def handover(path, evidence_id, from_person, to_person, reason, file_path=None, 
         "reason": reason,
         "rehashed": file_path is not None,
     }
+    if extra_fields:
+        fields["fields"] = dict(sorted(extra_fields.items()))
     return _append(path, fields, timestamp)
 
 
