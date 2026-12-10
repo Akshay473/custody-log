@@ -34,7 +34,7 @@ ACTIONS = ("add", "handover")
 BUILTIN_KEYS = (
     "index", "timestamp", "action", "evidence_id", "filename", "sha256",
     "size_bytes", "actor", "from", "to", "reason", "rehashed",
-    "prev_hash", "entry_hash", "fields",
+    "prev_hash", "entry_hash", "fields", "case_id", "prev_exhibit_hash",
 )
 
 BUILTIN_LABELS = {
@@ -50,6 +50,7 @@ BUILTIN_LABELS = {
     "to": "To",
     "reason": "Reason",
     "rehashed": "File re-hashed",
+    "case_id": "Case",
 }
 
 DEFAULT_COLUMNS = ("index", "timestamp", "action", "from", "to", "reason")

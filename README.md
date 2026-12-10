@@ -72,13 +72,36 @@ The PDF is written by the tool itself with the standard library: base fonts only
 Limits of the PDF: the base fonts cover Latin-1, so a character outside it is written as `?` (the Markdown report keeps the original text); there are no embedded fonts, no logo or letterhead, and nothing in the PDF is signed or sealed beyond the hashes it prints.
 
 
+## Cases and exhibits
+
+A case has several exhibits, and each exhibit has its own history. `--case` records the case id on each entry:
+
+```
+python -m custody_log --log case1.jsonl add disk.img --actor "Akshay" --reason "Collected at scene" --case CR-12/2026
+python -m custody_log --log case1.jsonl add phone.img --actor "Akshay" --reason "Collected at scene" --case CR-12/2026
+python -m custody_log --log case1.jsonl handover EV-001 --from "Akshay" --to "Lab analyst" --reason "Analysis"
+python -m custody_log --log case1.jsonl report --case CR-12/2026 --out report.md
+```
+
+A handover without `--case` stays in the case the exhibit was added under; passing `--case` records a different one.
+
+Every case entry also stores `prev_exhibit_hash`, the hash of the previous entry for the same exhibit. That gives each exhibit its own chain inside the case, so one exhibit's history can be checked on its own: `verify --exhibit EV-001`. The whole log is still one chain as before, and `verify` checks both, naming the exhibit when a link is wrong.
+
+- `cases` lists the cases in the log with their exhibits.
+- `report --case CR-12/2026` prints only that case; `list --case` filters the plain list the same way.
+- Entries added without `--case` keep the old shape exactly (no `case_id`, no `prev_exhibit_hash`), so existing logs verify unchanged and case and non-case entries can sit in the same file.
+- `samples/case-demo/` has a two-exhibit case with its report.
+
+Limits: a case is a label in the log, not a separate file, a lock or an access control. Nothing stops two people appending for the same case at once, and nothing checks that a case id is real or follows the organisation's numbering. An exhibit recorded under two case ids shows up under both. Moving an exhibit to another case adds an entry; it does not rewrite the earlier ones.
+
+
 ## Log format
 
 One JSON object per line: index, UTC timestamp, action, evidence id, filename, SHA-256, size, actor, from, to, reason, `prev_hash`, `entry_hash`. `entry_hash` is the SHA-256 of the entry's canonical JSON (sorted keys, no spaces) without the `entry_hash` field. An entry written under a profile also carries a `fields` object with that profile's values; it is hashed with the rest of the entry like any other key. The first entry's `prev_hash` is 64 zeros.
 
 ## Tested
 
-`python -m unittest discover -s tests` runs 51 tests covering: a known SHA-256 value, a correct chain, an edited entry, a removed middle entry, a removed last entry (caught only with a saved head hash), wrong-holder handovers, unknown and duplicate ids, a changed file at handover, refusing to append to a broken log, file re-hash checks, the report and the CLI exit codes. The profile tests cover loading by name and by path, rejecting a profile field that shadows a log field, required fields on add and on handover only, unknown and empty field values, fields staying covered by the entry hash, verification without a profile, and the report's column order and format line. The PDF tests check the file structure (xref offsets, page count, escaping), the content it carries, a broken chain being reported, profile columns, word wrapping, and characters outside Latin-1. CI is set up to run them on Linux, macOS and Windows with Python 3.10 and 3.12 (see the badge or Actions tab for the current result).
+`python -m unittest discover -s tests` runs 69 tests covering: a known SHA-256 value, a correct chain, an edited entry, a removed middle entry, a removed last entry (caught only with a saved head hash), wrong-holder handovers, unknown and duplicate ids, a changed file at handover, refusing to append to a broken log, file re-hash checks, the report and the CLI exit codes. The profile tests cover loading by name and by path, rejecting a profile field that shadows a log field, required fields on add and on handover only, unknown and empty field values, fields staying covered by the entry hash, verification without a profile, and the report's column order and format line. The PDF tests check the file structure (xref offsets, page count, escaping), the content it carries, a broken chain being reported, profile columns, word wrapping, and characters outside Latin-1. The case tests cover per-exhibit chains, handovers inheriting a case, verifying one exhibit on its own, the case column in Markdown and PDF, and old logs without cases still verifying. CI is set up to run them on Linux, macOS and Windows with Python 3.10 and 3.12 (see the badge or Actions tab for the current result).
 
 ## Limits (honest list)
 

@@ -1,0 +1,142 @@
+import json
+import os
+import tempfile
+import unittest
+
+from custody_log import core
+from custody_log.cli import main
+from custody_log.pdf import build_pdf
+from custody_log.report import build_report
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.cwd = os.getcwd()
+        os.chdir(self.d)
+        self.log = os.path.join(self.d, "log.jsonl")
+        self.f = os.path.join(self.d, "disk.img")
+        with open(self.f, "wb") as fh:
+            fh.write(b"evidence bytes")
+        core.init_log(self.log)
+
+    def tearDown(self):
+        os.chdir(self.cwd)
+
+    def entries(self):
+        return core.read_log(self.log)
+
+    def case_log(self):
+        core.add_evidence(self.log, self.f, "Akshay", "seized", evidence_id="EV-001", case_id="CR-12/2026")
+        core.add_evidence(self.log, self.f, "Akshay", "seized", evidence_id="EV-002", case_id="CR-12/2026")
+        core.handover(self.log, "EV-001", "Akshay", "Lab", "analysis")
+
+
+class TestCaseStamping(Base):
+    def test_add_records_the_case_and_starts_the_exhibit_chain(self):
+        e = core.add_evidence(self.log, self.f, "A", "r", case_id="CR-1")
+        self.assertEqual(e["case_id"], "CR-1")
+        self.assertEqual(e["prev_exhibit_hash"], core.GENESIS)
+
+    def test_each_exhibit_has_its_own_chain(self):
+        core.add_evidence(self.log, self.f, "A", "r", evidence_id="EV-001", case_id="CR-1")
+        second = core.add_evidence(self.log, self.f, "A", "r", evidence_id="EV-002", case_id="CR-1")
+        self.assertEqual(second["prev_exhibit_hash"], core.GENESIS)
+        link = core.handover(self.log, "EV-001", "A", "B", "r")
+        self.assertEqual(link["prev_exhibit_hash"], self.entries()[0]["entry_hash"])
+
+    def test_handover_inherits_the_case(self):
+        self.case_log()
+        self.assertEqual(self.entries()[2]["case_id"], "CR-12/2026")
+
+    def test_handover_can_name_a_different_case(self):
+        self.case_log()
+        e = core.handover(self.log, "EV-002", "Akshay", "Lab", "moved", case_id="CR-99/2026")
+        self.assertEqual(e["case_id"], "CR-99/2026")
+
+    def test_no_case_keeps_the_old_entry_shape(self):
+        e = core.add_evidence(self.log, self.f, "A", "r")
+        self.assertNotIn("case_id", e)
+        self.assertNotIn("prev_exhibit_hash", e)
+
+    def test_a_log_can_mix_cases_and_plain_entries(self):
+        self.case_log()
+        core.add_evidence(self.log, self.f, "A", "no case here", evidence_id="EV-003")
+        self.assertEqual(core.verify_chain(self.entries()), [])
+
+
+class TestCaseVerification(Base):
+    def test_chain_intact_with_cases(self):
+        self.case_log()
+        self.assertEqual(core.verify_chain(self.entries()), [])
+
+    def test_broken_exhibit_link_is_reported(self):
+        self.case_log()
+        rows = self.entries()
+        rows[2]["prev_exhibit_hash"] = core.GENESIS
+        problems = core.verify_chain(rows)
+        self.assertTrue(any("prev_exhibit_hash" in p for p in problems))
+
+    def test_verify_one_exhibit_on_its_own(self):
+        self.case_log()
+        self.assertEqual(core.verify_exhibit(self.entries(), "EV-001"), [])
+        rows = self.entries()
+        rows[2]["reason"] = "changed"
+        self.assertTrue(core.verify_exhibit(rows, "EV-001"))
+
+    def test_unknown_exhibit_is_reported(self):
+        self.case_log()
+        self.assertTrue(core.verify_exhibit(self.entries(), "EV-404"))
+
+    def test_old_logs_without_cases_still_verify(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        core.handover(self.log, "EV-001", "A", "B", "r")
+        self.assertEqual(core.verify_chain(self.entries()), [])
+        self.assertEqual(main(["--log", self.log, "verify"]), 0)
+
+
+class TestCaseCli(Base):
+    def test_verify_exhibit_flag(self):
+        self.case_log()
+        self.assertEqual(main(["--log", self.log, "verify", "--exhibit", "EV-001"]), 0)
+
+    def test_cases_command_lists_exhibits(self):
+        self.case_log()
+        core.add_evidence(self.log, self.f, "A", "r", evidence_id="EV-003", case_id="CR-13/2026")
+        self.assertEqual(main(["--log", self.log, "cases"]), 0)
+
+    def test_report_filters_to_one_case(self):
+        self.case_log()
+        core.add_evidence(self.log, self.f, "A", "r", evidence_id="EV-003", case_id="CR-13/2026")
+        text = build_report([e for e in self.entries() if e.get("case_id") == "CR-12/2026"])
+        self.assertIn("Case: **CR-12/2026**", text)
+        self.assertIn("EV-001", text)
+        self.assertIn("EV-002", text)
+        self.assertNotIn("EV-003", text)
+
+    def test_report_shows_the_case_column(self):
+        self.case_log()
+        text = build_report(self.entries())
+        self.assertIn("| # | Case | Time (UTC) | Action | From | To | Reason |", text)
+        self.assertIn("CR-12/2026", text)
+
+    def test_report_without_cases_has_no_case_column(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        text = build_report(self.entries())
+        self.assertIn("| # | Time (UTC) | Action | From | To | Reason |", text)
+
+    def test_pdf_carries_the_case_column(self):
+        self.case_log()
+        data = build_pdf(self.entries())
+        text = data.decode("latin-1")
+        self.assertIn("Case", text)
+        self.assertIn("CR-12/2026", text)
+
+    def test_list_filters_by_case(self):
+        self.case_log()
+        core.add_evidence(self.log, self.f, "A", "r", evidence_id="EV-003", case_id="CR-13/2026")
+        self.assertEqual(main(["--log", self.log, "list", "--case", "CR-12/2026"]), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

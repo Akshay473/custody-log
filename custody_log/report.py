@@ -6,6 +6,7 @@ does not mention but an entry does carry are still printed, so nothing recorded
 is hidden by a profile.
 """
 from .core import head_hash, verify_chain
+from .profile import BUILTIN_LABELS
 
 DEFAULT_TITLE = "Chain of custody report"
 
@@ -18,7 +19,10 @@ def _cell(value):
 
 def _columns(entries, profile):
     if profile is None:
-        return ["index", "timestamp", "action", "from", "to", "reason"]
+        base = ["index", "timestamp", "action", "from", "to", "reason"]
+        if any(e.get("case_id") for e in entries):
+            base.insert(1, "case_id")
+        return base
     columns = list(profile.columns)
     for e in entries:
         for key in sorted(e.get("fields", {})):
@@ -35,6 +39,10 @@ def _value(entry, key):
     return entry.get("fields", {}).get(key, "")
 
 
+def _default_label(key):
+    return BUILTIN_LABELS.get(key, key.replace("_", " ").capitalize())
+
+
 def build_report(entries, title=None, profile=None):
     problems = verify_chain(entries)
     status = "INTACT" if not problems else "BROKEN"
@@ -44,6 +52,13 @@ def build_report(entries, title=None, profile=None):
     lines.append("Log integrity: **%s** (%d entries)" % (status, len(entries)))
     lines.append("")
     lines.append("Head hash: `%s`" % head_hash(entries))
+    found = sorted({e["case_id"] for e in entries if e.get("case_id")})
+    if len(found) == 1:
+        lines.append("")
+        lines.append("Case: **%s**" % found[0])
+    elif found:
+        lines.append("")
+        lines.append("Cases: **%s**" % ", ".join(found))
     lines.append("")
     if profile is not None:
         lines.append("Format: %s (profile sha256 `%s`)" % (profile.name, profile.sha256))
@@ -66,12 +81,9 @@ def build_report(entries, title=None, profile=None):
         lines.append("- Size: %d bytes" % first["size_bytes"])
         lines.append("- Current holder: %s" % rows[-1]["to"])
         lines.append("")
-        if profile is not None:
-            lines.append("| " + " | ".join(profile.label(c) for c in columns) + " |")
-            lines.append("|" + "---|" * len(columns))
-        else:
-            lines.append("| # | Time (UTC) | Action | From | To | Reason |")
-            lines.append("|---|---|---|---|---|---|")
+        labels = [profile.label(c) if profile is not None else _default_label(c) for c in columns]
+        lines.append("| " + " | ".join(labels) + " |")
+        lines.append("|" + "---|" * len(columns))
         for e in rows:
             lines.append("| " + " | ".join(_cell(_value(e, c)) for c in columns) + " |")
         lines.append("")

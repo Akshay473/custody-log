@@ -23,6 +23,7 @@ def main(argv=None):
     a.add_argument("--profile", help="organisation format: a JSON file or a name in profiles/")
     a.add_argument("--field", action="append", metavar="KEY=VALUE",
                    help="extra field required by the profile (repeatable)")
+    a.add_argument("--case", dest="case_id", help="case id this exhibit belongs to (e.g. CR-12/2026)")
 
     h = sub.add_parser("handover", help="record a handover of an item to another person")
     h.add_argument("evidence_id")
@@ -33,20 +34,27 @@ def main(argv=None):
     h.add_argument("--profile", help="organisation format: a JSON file or a name in profiles/")
     h.add_argument("--field", action="append", metavar="KEY=VALUE",
                    help="extra field required by the profile (repeatable)")
+    h.add_argument("--case", dest="case_id",
+                   help="case id (default: the case the exhibit was added under)")
 
-    sub.add_parser("list", help="print all entries")
+    ls = sub.add_parser("list", help="print all entries")
+    ls.add_argument("--case", dest="case_id", help="only entries for this case")
 
     v = sub.add_parser("verify", help="check the hash chain")
     v.add_argument("--head", help="expected head hash (saved earlier) to detect removed entries")
     v.add_argument("--check-files", metavar="DIR", help="also re-hash evidence files found in DIR")
+    v.add_argument("--exhibit", help="verify one exhibit's own chain on its own")
 
     sub.add_parser("head", help="print the current head hash (save it somewhere separate)")
 
     r = sub.add_parser("report", help="write a Markdown custody report")
     r.add_argument("--out", help="output file (default: print)")
     r.add_argument("--pdf", metavar="PATH", help="also write the report as a PDF file")
+    r.add_argument("--case", dest="case_id", help="only this case")
     r.add_argument("--title", help="report title (default: the profile's title, or a generic one)")
     r.add_argument("--profile", help="organisation format: a JSON file or a name in profiles/")
+
+    sub.add_parser("cases", help="list the cases in the log and their exhibits")
 
     pr = sub.add_parser("profile", help="show an organisation format, or list the ones found")
     pr.add_argument("name", nargs="?", help="profile name or path (omit to list profiles)")
@@ -78,16 +86,19 @@ def run(args):
         prof = _profile(args.profile)
         values = _fields(args, prof, "add")
         e = core.add_evidence(args.log, args.file, args.actor, args.reason, args.evidence_id,
-                              extra_fields=values)
+                              extra_fields=values, case_id=args.case_id)
         print("%s added: %s sha256=%s" % (e["evidence_id"], e["filename"], e["sha256"]))
     elif args.cmd == "handover":
         prof = _profile(args.profile)
         values = _fields(args, prof, "handover")
         e = core.handover(args.log, args.evidence_id, args.from_person, args.to_person, args.reason,
-                          args.file, extra_fields=values)
+                          args.file, extra_fields=values, case_id=args.case_id)
         print("%s handed from %s to %s (entry %d)" % (e["evidence_id"], e["from"], e["to"], e["index"]))
     elif args.cmd == "list":
-        for e in core.read_log(args.log):
+        entries = core.read_log(args.log)
+        if args.case_id:
+            entries = [e for e in entries if e.get("case_id") == args.case_id]
+        for e in entries:
             extra = ""
             if e.get("fields"):
                 extra = " " + " ".join("%s=%s" % (k, e["fields"][k]) for k in sorted(e["fields"]))
@@ -97,6 +108,15 @@ def run(args):
         print(core.head_hash(core.read_log(args.log)))
     elif args.cmd == "verify":
         entries = core.read_log(args.log)
+        if args.exhibit:
+            problems = core.verify_exhibit(entries, args.exhibit)
+            if problems:
+                print("FAIL")
+                for x in problems:
+                    print(" - " + x)
+                return 1
+            print("OK: %s chain intact on its own" % args.exhibit)
+            return 0
         problems = core.verify_chain(entries, args.head)
         if args.check_files:
             fp, checked, missing = core.check_files(entries, args.check_files)
@@ -111,6 +131,8 @@ def run(args):
     elif args.cmd == "report":
         prof = _profile(args.profile)
         entries = core.read_log(args.log)
+        if args.case_id:
+            entries = [e for e in entries if e.get("case_id") == args.case_id]
         text = build_report(entries, args.title, prof)
         if args.pdf:
             with open(args.pdf, "wb") as f:
@@ -122,6 +144,16 @@ def run(args):
             print("wrote %s" % args.out)
         else:
             print(text, end="")
+    elif args.cmd == "cases":
+        entries = core.read_log(args.log)
+        found = core.cases(entries)
+        if not found:
+            print("no cases in this log (entries were added without --case)")
+        for case in found:
+            exhibits = found[case]
+            print("%s: %d exhibit%s (%s)" % (case, len(exhibits),
+                                             "" if len(exhibits) == 1 else "s",
+                                             ", ".join(exhibits)))
     elif args.cmd == "profile":
         if args.name:
             prof = profiles.load_profile(args.name)
