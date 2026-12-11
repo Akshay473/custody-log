@@ -10,7 +10,7 @@ A small command line tool that keeps a **tamper-evident chain of custody log** f
 - `handover`: records a transfer from one person to another, with a reason. Only the current holder can hand an item over. With `--file` it re-hashes the file and refuses if it no longer matches the hash recorded at `add`.
 - `verify`: checks the log. Each entry stores the hash of the previous entry, so editing or removing an entry in the middle is reported. `--check-files DIR` also re-hashes evidence files found in `DIR`.
 - `head`: prints the current head hash. Save it somewhere separate (a note, an email, a ticket).
-- `report`: writes a Markdown custody report with the full history per item.
+- `report`: writes a Markdown custody report with the full history per item, or the same report as a PDF with `--pdf out.pdf`.
 - `list`: prints all entries.
 - `profile`: shows an organisation's custody format, or lists the ones it can find. `--profile` on `add`, `handover` and `report` switches to that format (see below).
 
@@ -63,13 +63,22 @@ A profile never touches hashing. Field values are stored inside the entry, so th
 
 Limits: a profile decides which fields are required and how the report reads, not whether the values are true. Nothing checks that a case number exists or that a seal number matches a real seal, and nothing stops someone editing the profile file. The report prints the profile file's own SHA-256, so it can be kept with the report to show which format was used.
 
+## PDF report
+
+`report --pdf out.pdf` writes the report as a PDF as well. The Markdown still goes to `--out` or to the screen, so the two can be written together or the PDF on its own.
+
+The PDF is written by the tool itself with the standard library: base fonts only, no compression, prose wrapped by character count, and tables set in Courier so column widths line up. It follows the same columns as the Markdown, including a profile's columns and labels. It is plain output, not a styled form.
+
+Limits of the PDF: the base fonts cover Latin-1, so a character outside it is written as `?` (the Markdown report keeps the original text); there are no embedded fonts, no logo or letterhead, and nothing in the PDF is signed or sealed beyond the hashes it prints.
+
+
 ## Log format
 
 One JSON object per line: index, UTC timestamp, action, evidence id, filename, SHA-256, size, actor, from, to, reason, `prev_hash`, `entry_hash`. `entry_hash` is the SHA-256 of the entry's canonical JSON (sorted keys, no spaces) without the `entry_hash` field. An entry written under a profile also carries a `fields` object with that profile's values; it is hashed with the rest of the entry like any other key. The first entry's `prev_hash` is 64 zeros.
 
 ## Tested
 
-`python -m unittest discover -s tests` runs 39 tests covering: a known SHA-256 value, a correct chain, an edited entry, a removed middle entry, a removed last entry (caught only with a saved head hash), wrong-holder handovers, unknown and duplicate ids, a changed file at handover, refusing to append to a broken log, file re-hash checks, the report and the CLI exit codes. The profile tests cover loading by name and by path, rejecting a profile field that shadows a log field, required fields on add and on handover only, unknown and empty field values, fields staying covered by the entry hash, verification without a profile, and the report's column order and format line. CI is set up to run them on Linux, macOS and Windows with Python 3.10 and 3.12 (see the badge or Actions tab for the current result).
+`python -m unittest discover -s tests` runs 51 tests covering: a known SHA-256 value, a correct chain, an edited entry, a removed middle entry, a removed last entry (caught only with a saved head hash), wrong-holder handovers, unknown and duplicate ids, a changed file at handover, refusing to append to a broken log, file re-hash checks, the report and the CLI exit codes. The profile tests cover loading by name and by path, rejecting a profile field that shadows a log field, required fields on add and on handover only, unknown and empty field values, fields staying covered by the entry hash, verification without a profile, and the report's column order and format line. The PDF tests check the file structure (xref offsets, page count, escaping), the content it carries, a broken chain being reported, profile columns, word wrapping, and characters outside Latin-1. CI is set up to run them on Linux, macOS and Windows with Python 3.10 and 3.12 (see the badge or Actions tab for the current result).
 
 ## Limits (honest list)
 

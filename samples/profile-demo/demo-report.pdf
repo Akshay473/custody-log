@@ -1,0 +1,58 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 2377 >>
+stream
+BT /F2 16.00 Tf 1 0 0 1 50.00 787.00 Tm (Chain of custody report - Example Lab format) Tj ET
+BT /F1 12.00 Tf 1 0 0 1 50.00 761.00 Tm (Log integrity: INTACT \(2 entries\)) Tj ET
+BT /F3 8.00 Tf 1 0 0 1 50.00 745.50 Tm (Head hash: 0dddc3fe9e9bc73cdbfb7d41dbe2c581f48807dff0cd56b64262bf0a4472d283) Tj ET
+BT /F1 9.00 Tf 1 0 0 1 50.00 734.00 Tm (Format: Example Lab \(profile sha256 73b63e2dbc00fda9d6f318f415d790f6b3a640c482ba3cd927999eaa67ea1e41\)) Tj ET
+BT /F2 12.00 Tf 1 0 0 1 50.00 709.50 Tm (EV-001: sample-evidence.txt) Tj ET
+BT /F3 8.00 Tf 1 0 0 1 50.00 694.00 Tm (SHA-256: fe68556f02bc13f3de9176eb483f30d4af0f3cd763b8e2c903da53b443f4f260) Tj ET
+BT /F1 9.00 Tf 1 0 0 1 50.00 682.50 Tm (Size: 64 bytes) Tj ET
+BT /F1 9.00 Tf 1 0 0 1 50.00 670.00 Tm (Current holder: Lab analyst) Tj ET
+BT /F3 6.50 Tf 1 0 0 1 35.00 653.50 Tm (#    | Time \(UTC\)           | Action   | From        | To          | Case       | Exhibit | Investigating | Seal      | Reason        ) Tj ET
+BT /F3 6.50 Tf 1 0 0 1 35.00 643.50 Tm (     |                      |          |             |             | number     | number  | officer       | number    |               ) Tj ET
+BT /F3 6.50 Tf 1 0 0 1 35.00 633.50 Tm (--------------------------------------------------------------------------------------------------------------------------------------) Tj ET
+BT /F3 6.50 Tf 1 0 0 1 35.00 623.50 Tm (1    | 2026-12-10T07:38:30Z | add      | -           | Akshay      | CR-12/2026 | P-1     | Inspector R.  |           | Collected from) Tj ET
+BT /F3 6.50 Tf 1 0 0 1 35.00 613.50 Tm (     |                      |          |             | \(collector\) |            |         | Rao           |           | sample case   ) Tj ET
+BT /F3 6.50 Tf 1 0 0 1 35.00 603.50 Tm (2    | 2026-12-10T07:38:30Z | handover | Akshay      | Lab analyst |            |         |               | SEAL-4471 | Handed over   ) Tj ET
+BT /F3 6.50 Tf 1 0 0 1 35.00 593.50 Tm (     |                      |          | \(collector\) |             |            |         |               |           | for analysis  ) Tj ET
+BT /F1 9.00 Tf 1 0 0 1 50.00 569.50 Tm (This report was generated from the log. It shows the log has not been edited since the head) Tj ET
+BT /F1 9.00 Tf 1 0 0 1 50.00 557.00 Tm (hash above was produced; it does not prove who the people named are.) Tj ET
+BT /F1 8.00 Tf 1 0 0 1 50.00 30.00 Tm (Page 1 of 1) Tj ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000000320 00000 n 
+0000000415 00000 n 
+0000000561 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+2990
+%%EOF
