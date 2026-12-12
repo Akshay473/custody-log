@@ -65,6 +65,24 @@ def head_hash(entries):
     return entries[-1]["entry_hash"] if entries else GENESIS
 
 
+def exhibit_prev(entries, evidence_id):
+    """Hash of the last entry recorded for this exhibit (GENESIS if none)."""
+    last = GENESIS
+    for e in entries:
+        if e.get("evidence_id") == evidence_id:
+            last = e.get("entry_hash")
+    return last
+
+
+def case_of(entries, evidence_id):
+    """Case id recorded for this exhibit, or "" if it has none."""
+    case = ""
+    for e in entries:
+        if e.get("evidence_id") == evidence_id and e.get("case_id"):
+            case = e["case_id"]
+    return case
+
+
 def _append(path, fields, timestamp=None):
     entries = read_log(path)
     problems = verify_chain(entries)
@@ -82,7 +100,8 @@ def _append(path, fields, timestamp=None):
     return entry
 
 
-def add_evidence(path, file_path, actor, reason, evidence_id=None, timestamp=None, extra_fields=None):
+def add_evidence(path, file_path, actor, reason, evidence_id=None, timestamp=None, extra_fields=None,
+                 case_id=None):
     if not os.path.isfile(file_path):
         raise CustodyError("file not found: %s" % file_path)
     entries = read_log(path)
@@ -102,12 +121,16 @@ def add_evidence(path, file_path, actor, reason, evidence_id=None, timestamp=Non
         "to": actor,
         "reason": reason,
     }
+    if case_id:
+        fields["case_id"] = case_id
+        fields["prev_exhibit_hash"] = GENESIS
     if extra_fields:
         fields["fields"] = dict(sorted(extra_fields.items()))
     return _append(path, fields, timestamp)
 
 
-def handover(path, evidence_id, from_person, to_person, reason, file_path=None, timestamp=None, extra_fields=None):
+def handover(path, evidence_id, from_person, to_person, reason, file_path=None, timestamp=None,
+             extra_fields=None, case_id=None):
     entries = read_log(path)
     adds = [e for e in entries if e.get("evidence_id") == evidence_id and e.get("action") == "add"]
     if not adds:
@@ -137,6 +160,10 @@ def handover(path, evidence_id, from_person, to_person, reason, file_path=None, 
         "reason": reason,
         "rehashed": file_path is not None,
     }
+    case = case_id or case_of(entries, evidence_id)
+    if case:
+        fields["case_id"] = case
+        fields["prev_exhibit_hash"] = exhibit_prev(entries, evidence_id)
     if extra_fields:
         fields["fields"] = dict(sorted(extra_fields.items()))
     return _append(path, fields, timestamp)
@@ -162,9 +189,55 @@ def verify_chain(entries, expected_head=None):
         if e.get("entry_hash") != compute_entry_hash(e):
             problems.append("entry %d: contents do not match entry_hash (edited?)" % i)
         prev = e.get("entry_hash")
+    last = {}
+    for i, e in enumerate(entries, 1):
+        eid = e.get("evidence_id")
+        if "prev_exhibit_hash" in e:
+            want = last.get(eid, GENESIS)
+            if e["prev_exhibit_hash"] != want:
+                problems.append(
+                    "entry %d: prev_exhibit_hash does not match the previous entry for %s" % (i, eid))
+        if eid is not None:
+            last[eid] = e.get("entry_hash")
     if expected_head is not None and head_hash(entries) != expected_head:
         problems.append("head hash %s does not match the expected head %s (entries removed or replaced?)" % (head_hash(entries), expected_head))
     return problems
+
+
+def verify_exhibit(entries, evidence_id):
+    """Verify one exhibit's own chain, without needing the rest of the log.
+
+    Checks each entry's hash and the prev_exhibit_hash links between the
+    entries recorded for that exhibit.
+    """
+    rows = [e for e in entries if e.get("evidence_id") == evidence_id]
+    problems = []
+    if not rows:
+        return ["unknown evidence id: %s" % evidence_id]
+    prev = GENESIS
+    for n, e in enumerate(rows, 1):
+        if e.get("entry_hash") != compute_entry_hash(e):
+            problems.append("%s entry %d: contents do not match entry_hash (edited?)" % (evidence_id, n))
+        if n > 1:
+            if e.get("prev_exhibit_hash") != prev:
+                problems.append("%s entry %d: prev_exhibit_hash does not match the previous entry"
+                                % (evidence_id, n))
+        prev = e.get("entry_hash")
+    return problems
+
+
+def cases(entries):
+    """Case id -> list of evidence ids, in the order they appear."""
+    out = {}
+    for e in entries:
+        case = e.get("case_id")
+        if not case:
+            continue
+        out.setdefault(case, [])
+        eid = e.get("evidence_id")
+        if eid and eid not in out[case]:
+            out[case].append(eid)
+    return out
 
 
 def check_files(entries, base_dir):
