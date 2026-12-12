@@ -261,7 +261,10 @@ def build_pdf(entries, title=None, profile=None, keys=None):
         pdf.need(90)
         pdf.gap(6)
         pdf.line("%s: %s" % (eid, first["filename"]), "F2", HEADING)
-        pdf.line("SHA-256: %s" % first["sha256"], "F3", 8)
+        if first.get("sha256"):
+            pdf.line("SHA-256: %s" % first["sha256"], "F3", 8)
+        else:
+            pdf.line("SHA-256: not hashed (recorded from a register, no file)", "F1", 9)
         pdf.line("Size: %d bytes" % first["size_bytes"], "F1", 9)
         pdf.line("Current holder: %s" % rows[-1]["to"], "F1", 9)
         pdf.gap(4)

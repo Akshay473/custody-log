@@ -97,7 +97,10 @@ def build_report(entries, title=None, profile=None, keys=None):
         first = rows[0]
         lines.append("## %s: %s" % (eid, first["filename"]))
         lines.append("")
-        lines.append("- SHA-256: `%s`" % first["sha256"])
+        if first.get("sha256"):
+            lines.append("- SHA-256: `%s`" % first["sha256"])
+        else:
+            lines.append("- SHA-256: not hashed (recorded from a register, no file)")
         lines.append("- Size: %d bytes" % first["size_bytes"])
         lines.append("- Current holder: %s" % rows[-1]["to"])
         lines.append("")
