@@ -6,6 +6,7 @@ does not mention but an entry does carry are still printed, so nothing recorded
 is hidden by a profile.
 """
 from .core import head_hash, verify_chain
+from .signing import check_entry
 from .profile import BUILTIN_LABELS
 
 DEFAULT_TITLE = "Chain of custody report"
@@ -22,6 +23,8 @@ def _columns(entries, profile):
         base = ["index", "timestamp", "action", "from", "to", "reason"]
         if any(e.get("case_id") for e in entries):
             base.insert(1, "case_id")
+        if any(e.get("signed_by") for e in entries):
+            base.append("signed_by")
         return base
     columns = list(profile.columns)
     for e in entries:
@@ -43,7 +46,7 @@ def _default_label(key):
     return BUILTIN_LABELS.get(key, key.replace("_", " ").capitalize())
 
 
-def build_report(entries, title=None, profile=None):
+def build_report(entries, title=None, profile=None, keys=None):
     problems = verify_chain(entries)
     status = "INTACT" if not problems else "BROKEN"
     if title is None:
@@ -62,6 +65,23 @@ def build_report(entries, title=None, profile=None):
     lines.append("")
     if profile is not None:
         lines.append("Format: %s (profile sha256 `%s`)" % (profile.name, profile.sha256))
+        lines.append("")
+    signed = [e for e in entries if "signature" in e]
+    if signed:
+        if keys is None:
+            lines.append("Signatures: %d of %d entries signed (not checked here; pass --keys to check)"
+                         % (len(signed), len(entries)))
+        else:
+            sig_problems = []
+            for e in signed:
+                sig_problems.extend(check_entry(e, keys))
+            if sig_problems:
+                lines.append("Signatures: %d of %d entries signed, **%d problem%s**"
+                             % (len(signed), len(entries), len(sig_problems),
+                                "" if len(sig_problems) == 1 else "s"))
+                lines.extend("- " + p for p in sig_problems)
+            else:
+                lines.append("Signatures: %d of %d entries signed, all valid" % (len(signed), len(entries)))
         lines.append("")
     if problems:
         lines.append("Problems found:")
