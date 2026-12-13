@@ -12,6 +12,7 @@ A small command line tool that keeps a **tamper-evident chain of custody log** f
 - `head`: prints the current head hash. Save it somewhere separate (a note, an email, a ticket).
 - `report`: writes a Markdown custody report with the full history per item, or the same report as a PDF with `--pdf out.pdf`.
 - `list`: prints all entries.
+- `key`: makes a signing key for a person, or lists the public keys on file. `--sign keyfile` on `add` and `handover` signs an entry (see below).
 - `profile`: shows an organisation's custody format, or lists the ones it can find. `--profile` on `add`, `handover` and `report` switches to that format (see below).
 
 ## Quick start
@@ -95,13 +96,35 @@ Every case entry also stores `prev_exhibit_hash`, the hash of the previous entry
 Limits: a case is a label in the log, not a separate file, a lock or an access control. Nothing stops two people appending for the same case at once, and nothing checks that a case id is real or follows the organisation's numbering. An exhibit recorded under two case ids shows up under both. Moving an exhibit to another case adds an entry; it does not rewrite the earlier ones.
 
 
+## Signed entries
+
+A person can sign each entry with a key of their own, so the log shows who recorded it and the entry cannot be changed afterwards without breaking the signature.
+
+```
+python -m custody_log key new --name "Akshay" --key akshay.key
+python -m custody_log --log case1.jsonl add disk.img --actor "Akshay" --reason "Collected at scene" --sign akshay.key
+python -m custody_log --log case1.jsonl handover EV-001 --from "Akshay" --to "Lab analyst" --reason "Analysis" --sign analyst.key
+python -m custody_log --log case1.jsonl verify --require-signatures
+```
+
+- `key new` writes a secret key file (mode 0600 on POSIX) and adds the matching public key to `custody-keys.json`. `key list` prints the public keys on file. No sample key is committed, on purpose.
+- A signed entry records `signed_by`, which sits inside the hashed body, and a `signature` over the entry's own hash.
+- `verify` checks every signature it finds when a public keys file is there. It uses `custody-keys.json` in the working directory, or the file given with `--keys`. `--require-signatures` fails if any entry is unsigned.
+- Two separate checks catch two different attacks. Editing an entry breaks its hash. Editing an entry and recomputing the hash breaks the signature, which is the attack that needs no secret.
+- The report says how many entries are signed and whether the signatures were checked; passing `--keys` makes it check them.
+
+The signature code is Ed25519 written out in `custody_log/ed25519.py`, following RFC 8032, because the tool has no dependencies. It is checked against the RFC 8032 test vectors in `tests/test_ed25519.py`.
+
+Limits: a valid signature shows the entry was signed with the key listed under that name, and that the entry has not changed since. It does not prove the person is who the name says, it does not stop someone who holds the key from signing as them, and there is no certificate authority, no timestamping and no revocation. Keep the secret key file private: if it leaks, anyone can sign as that name. This Ed25519 code is a small implementation written for this project and checked against the RFC vectors; it is not an audited library, so for anything that matters to a court or a client, sign and verify with a reviewed library.
+
+
 ## Log format
 
 One JSON object per line: index, UTC timestamp, action, evidence id, filename, SHA-256, size, actor, from, to, reason, `prev_hash`, `entry_hash`. `entry_hash` is the SHA-256 of the entry's canonical JSON (sorted keys, no spaces) without the `entry_hash` field. An entry written under a profile also carries a `fields` object with that profile's values; it is hashed with the rest of the entry like any other key. The first entry's `prev_hash` is 64 zeros.
 
 ## Tested
 
-`python -m unittest discover -s tests` runs 69 tests covering: a known SHA-256 value, a correct chain, an edited entry, a removed middle entry, a removed last entry (caught only with a saved head hash), wrong-holder handovers, unknown and duplicate ids, a changed file at handover, refusing to append to a broken log, file re-hash checks, the report and the CLI exit codes. The profile tests cover loading by name and by path, rejecting a profile field that shadows a log field, required fields on add and on handover only, unknown and empty field values, fields staying covered by the entry hash, verification without a profile, and the report's column order and format line. The PDF tests check the file structure (xref offsets, page count, escaping), the content it carries, a broken chain being reported, profile columns, word wrapping, and characters outside Latin-1. The case tests cover per-exhibit chains, handovers inheriting a case, verifying one exhibit on its own, the case column in Markdown and PDF, and old logs without cases still verifying. CI is set up to run them on Linux, macOS and Windows with Python 3.10 and 3.12 (see the badge or Actions tab for the current result).
+`python -m unittest discover -s tests` runs 100 tests covering: a known SHA-256 value, a correct chain, an edited entry, a removed middle entry, a removed last entry (caught only with a saved head hash), wrong-holder handovers, unknown and duplicate ids, a changed file at handover, refusing to append to a broken log, file re-hash checks, the report and the CLI exit codes. The profile tests cover loading by name and by path, rejecting a profile field that shadows a log field, required fields on add and on handover only, unknown and empty field values, fields staying covered by the entry hash, verification without a profile, and the report's column order and format line. The PDF tests check the file structure (xref offsets, page count, escaping), the content it carries, a broken chain being reported, profile columns, word wrapping, and characters outside Latin-1. The case tests cover per-exhibit chains, handovers inheriting a case, verifying one exhibit on its own, the case column in Markdown and PDF, and old logs without cases still verifying. The signing tests run the four RFC 8032 Ed25519 vectors and cover key files, signing, the two different tamper checks, unknown signers, a signature from another key, `--require-signatures`, and the report's signature line. CI is set up to run them on Linux, macOS and Windows with Python 3.10 and 3.12 (see the badge or Actions tab for the current result).
 
 ## Limits (honest list)
 

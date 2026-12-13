@@ -205,7 +205,7 @@ def _serialize(pages):
     return bytes(out)
 
 
-def build_pdf(entries, title=None, profile=None):
+def build_pdf(entries, title=None, profile=None, keys=None):
     """Render the same content as the Markdown report, as PDF bytes."""
     from .core import head_hash, verify_chain
 
@@ -222,6 +222,22 @@ def build_pdf(entries, title=None, profile=None):
     pdf.line("Head hash: %s" % head_hash(entries), "F3", 8)
     if profile is not None:
         pdf.line("Format: %s (profile sha256 %s)" % (profile.name, profile.sha256), "F1", 9)
+    signed = [e for e in entries if "signature" in e]
+    if signed:
+        if keys is None:
+            pdf.line("Signatures: %d of %d entries signed (not checked here)"
+                     % (len(signed), len(entries)), "F1", 9)
+        else:
+            from .signing import check_entry
+            bad = []
+            for e in signed:
+                bad.extend(check_entry(e, keys))
+            if bad:
+                pdf.line("Signatures: %d of %d entries signed, %d problems"
+                         % (len(signed), len(entries), len(bad)), "F1", 9)
+            else:
+                pdf.line("Signatures: %d of %d entries signed, all valid"
+                         % (len(signed), len(entries)), "F1", 9)
     pdf.gap(6)
 
     if problems:

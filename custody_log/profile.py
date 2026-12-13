@@ -35,6 +35,7 @@ BUILTIN_KEYS = (
     "index", "timestamp", "action", "evidence_id", "filename", "sha256",
     "size_bytes", "actor", "from", "to", "reason", "rehashed",
     "prev_hash", "entry_hash", "fields", "case_id", "prev_exhibit_hash",
+    "signed_by", "signature",
 )
 
 BUILTIN_LABELS = {
@@ -51,6 +52,7 @@ BUILTIN_LABELS = {
     "reason": "Reason",
     "rehashed": "File re-hashed",
     "case_id": "Case",
+    "signed_by": "Signed by",
 }
 
 DEFAULT_COLUMNS = ("index", "timestamp", "action", "from", "to", "reason")
