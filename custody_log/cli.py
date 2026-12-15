@@ -163,6 +163,10 @@ def run(args):
             return 0
         keys = None
         keys_path = _keys_path(args)
+        if args.require_signatures and not keys_path:
+            raise core.CustodyError(
+                "signatures cannot be required without a public keys file: pass --keys, "
+                "or make one with 'key new' (it writes %s)" % signing.DEFAULT_KEYS)
         if keys_path:
             keys = signing.load_keys(keys_path)
         problems = core.verify_chain(entries, args.head, keys=keys,
