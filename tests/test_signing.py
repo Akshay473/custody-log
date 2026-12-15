@@ -162,6 +162,25 @@ class TestSigningCli(Base):
         main(["--log", self.log, "add", self.f, "--actor", "A", "--reason", "r"])
         self.assertEqual(main(["--log", self.log, "verify", "--require-signatures"]), 1)
 
+    def test_require_signatures_needs_a_keys_file(self):
+        main(["--log", self.log, "add", self.f, "--actor", "Akshay", "--reason", "seized",
+              "--sign", self.keyfile])
+        os.remove(self.keys)
+        code = main(["--log", self.log, "verify", "--require-signatures"])
+        self.assertEqual(code, 2)
+
+    def test_require_signatures_passes_with_the_keys_file(self):
+        main(["--log", self.log, "add", self.f, "--actor", "Akshay", "--reason", "seized",
+              "--sign", self.keyfile])
+        self.assertEqual(main(["--log", self.log, "verify", "--require-signatures",
+                               "--keys", self.keys]), 0)
+
+    def test_plain_verify_does_not_need_a_keys_file(self):
+        main(["--log", self.log, "add", self.f, "--actor", "Akshay", "--reason", "seized",
+              "--sign", self.keyfile])
+        os.remove(self.keys)
+        self.assertEqual(main(["--log", self.log, "verify"]), 0)
+
     def test_missing_key_file_is_an_error(self):
         code = main(["--log", self.log, "add", self.f, "--actor", "A", "--reason", "r",
                      "--sign", os.path.join(self.d, "nope.key")])
