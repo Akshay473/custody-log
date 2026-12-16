@@ -154,5 +154,31 @@ class TestReportAndCli(Base):
         self.assertEqual(main(["--log", log2, "verify"]), 1)
 
 
+
+
+class TestBadInput(Base):
+    def test_a_line_that_is_not_an_object_is_reported(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        with open(self.log, "a", encoding="utf-8") as fh:
+            fh.write("[]\n")
+        with self.assertRaises(core.CustodyError) as ctx:
+            core.read_log(self.log)
+        self.assertIn("not a JSON object", str(ctx.exception))
+
+    def test_verify_on_such_a_log_exits_two(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        with open(self.log, "a", encoding="utf-8") as fh:
+            fh.write("[]\n")
+        self.assertEqual(main(["--log", self.log, "verify"]), 2)
+
+    def test_report_for_a_case_with_no_entries_is_an_error(self):
+        core.add_evidence(self.log, self.f, "A", "r", case_id="CR-1")
+        self.assertEqual(main(["--log", self.log, "report", "--case", "NOPE"]), 2)
+
+    def test_report_for_a_case_with_entries_still_works(self):
+        core.add_evidence(self.log, self.f, "A", "r", case_id="CR-1")
+        self.assertEqual(main(["--log", self.log, "report", "--case", "CR-1"]), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
