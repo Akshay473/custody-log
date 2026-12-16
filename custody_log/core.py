@@ -52,9 +52,12 @@ def read_log(path):
             if not line:
                 continue
             try:
-                entries.append(json.loads(line))
+                entry = json.loads(line)
             except ValueError:
                 raise CustodyError("line %d is not valid JSON" % n)
+            if not isinstance(entry, dict):
+                raise CustodyError("line %d is not a JSON object" % n)
+            entries.append(entry)
     return entries
 
 

@@ -186,6 +186,8 @@ def run(args):
         entries = core.read_log(args.log)
         if args.case_id:
             entries = [e for e in entries if e.get("case_id") == args.case_id]
+            if not entries:
+                raise core.CustodyError("no entries for case %s" % args.case_id)
         report_keys = None
         keys_path = _keys_path(args)
         if keys_path:
