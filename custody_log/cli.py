@@ -50,7 +50,8 @@ def main(argv=None):
     v.add_argument("--require-signatures", action="store_true",
                    help="fail if any entry is not signed")
 
-    sub.add_parser("head", help="print the current head hash (save it somewhere separate)")
+    hd = sub.add_parser("head", help="print the current head hash (save it somewhere separate)")
+    hd.add_argument("--exhibit", help="print the head of one exhibit's own chain instead")
 
     r = sub.add_parser("report", help="write a Markdown custody report")
     r.add_argument("--out", help="output file (default: print)")
@@ -149,7 +150,11 @@ def run(args):
             print("%d %s %s %s %s -> %s %s%s" % (e["index"], e["timestamp"], e["action"], e["evidence_id"],
                                                  e["from"] or "-", e["to"], e["reason"], extra))
     elif args.cmd == "head":
-        print(core.head_hash(core.read_log(args.log)))
+        entries = core.read_log(args.log)
+        if args.exhibit:
+            print(core.exhibit_head(entries, args.exhibit))
+        else:
+            print(core.head_hash(entries))
     elif args.cmd == "verify":
         entries = core.read_log(args.log)
         if args.exhibit:
