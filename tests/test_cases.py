@@ -132,6 +132,22 @@ class TestCaseCli(Base):
         self.assertIn("Case", text)
         self.assertIn("CR-12/2026", text)
 
+    def test_head_per_exhibit(self):
+        self.case_log()
+        rows = self.entries()
+        self.assertEqual(core.exhibit_head(rows, "EV-001"), rows[2]["entry_hash"])
+        self.assertEqual(core.exhibit_head(rows, "EV-002"), rows[1]["entry_hash"])
+
+    def test_head_per_exhibit_unknown_id(self):
+        self.case_log()
+        with self.assertRaises(core.CustodyError):
+            core.exhibit_head(self.entries(), "EV-404")
+
+    def test_head_exhibit_flag(self):
+        self.case_log()
+        self.assertEqual(main(["--log", self.log, "head", "--exhibit", "EV-001"]), 0)
+        self.assertEqual(main(["--log", self.log, "head", "--exhibit", "EV-404"]), 2)
+
     def test_list_filters_by_case(self):
         self.case_log()
         core.add_evidence(self.log, self.f, "A", "r", evidence_id="EV-003", case_id="CR-13/2026")

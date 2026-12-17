@@ -80,6 +80,14 @@ def exhibit_prev(entries, evidence_id):
     return last
 
 
+def exhibit_head(entries, evidence_id):
+    """Head hash of one exhibit's own chain."""
+    rows = [e for e in entries if e.get("evidence_id") == evidence_id]
+    if not rows:
+        raise CustodyError("unknown evidence id: %s" % evidence_id)
+    return rows[-1].get("entry_hash")
+
+
 def case_of(entries, evidence_id):
     """Case id recorded for this exhibit, or "" if it has none."""
     case = ""
