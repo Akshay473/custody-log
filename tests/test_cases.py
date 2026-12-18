@@ -114,6 +114,19 @@ class TestCaseCli(Base):
         self.assertIn("EV-002", text)
         self.assertNotIn("EV-003", text)
 
+    def test_report_shows_each_exhibit_head(self):
+        self.case_log()
+        rows = self.entries()
+        text = build_report(rows)
+        self.assertIn("- Exhibit head hash: `%s`" % rows[2]["entry_hash"], text)
+        self.assertIn("- Exhibit head hash: `%s`" % rows[1]["entry_hash"], text)
+
+    def test_pdf_carries_the_exhibit_head(self):
+        self.case_log()
+        rows = self.entries()
+        data = build_pdf(rows)
+        self.assertIn(rows[2]["entry_hash"].encode(), data)
+
     def test_report_shows_the_case_column(self):
         self.case_log()
         text = build_report(self.entries())

@@ -267,6 +267,7 @@ def build_pdf(entries, title=None, profile=None, keys=None):
             pdf.line("SHA-256: not hashed (recorded from a register, no file)", "F1", 9)
         pdf.line("Size: %d bytes" % first["size_bytes"], "F1", 9)
         pdf.line("Current holder: %s" % rows[-1]["to"], "F1", 9)
+        pdf.line("Exhibit head hash: %s" % rows[-1]["entry_hash"], "F3", 8)
         pdf.gap(4)
         table_rows = [[_value(e, c) for c in columns] for e in rows]
         pdf.table(headers, table_rows)
