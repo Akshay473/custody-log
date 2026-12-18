@@ -11,6 +11,7 @@ Format: Example Lab (profile sha256 `73b63e2dbc00fda9d6f318f415d790f6b3a640c482b
 - SHA-256: `fe68556f02bc13f3de9176eb483f30d4af0f3cd763b8e2c903da53b443f4f260`
 - Size: 64 bytes
 - Current holder: Lab analyst
+- Exhibit head hash: `0dddc3fe9e9bc73cdbfb7d41dbe2c581f48807dff0cd56b64262bf0a4472d283`
 
 | # | Time (UTC) | Action | From | To | Case number | Exhibit number | Investigating officer | Seal number | Reason |
 |---|---|---|---|---|---|---|---|---|---|

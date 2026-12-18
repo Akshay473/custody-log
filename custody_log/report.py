@@ -103,6 +103,7 @@ def build_report(entries, title=None, profile=None, keys=None):
             lines.append("- SHA-256: not hashed (recorded from a register, no file)")
         lines.append("- Size: %d bytes" % first["size_bytes"])
         lines.append("- Current holder: %s" % rows[-1]["to"])
+        lines.append("- Exhibit head hash: `%s`" % rows[-1]["entry_hash"])
         lines.append("")
         labels = [profile.label(c) if profile is not None else _default_label(c) for c in columns]
         lines.append("| " + " | ".join(labels) + " |")
