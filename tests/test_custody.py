@@ -180,5 +180,27 @@ class TestBadInput(Base):
         self.assertEqual(main(["--log", self.log, "report", "--case", "CR-1"]), 0)
 
 
+
+
+class TestCheckFilesOutput(Base):
+    def test_missing_files_are_named(self):
+        import contextlib
+        import io
+        core.add_evidence(self.log, self.f, "A", "r", evidence_id="EV-001")
+        os.remove(self.f)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main(["--log", self.log, "verify", "--check-files", self.d])
+        text = out.getvalue()
+        self.assertIn("not found in folder: 1 (EV-001)", text)
+
+    def test_no_missing_files_prints_no_list(self):
+        import contextlib
+        import io
+        core.add_evidence(self.log, self.f, "A", "r")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main(["--log", self.log, "verify", "--check-files", self.d])
+        self.assertIn("not found in folder: 0\n", out.getvalue())
 if __name__ == "__main__":
     unittest.main()
