@@ -179,7 +179,10 @@ def run(args):
         if args.check_files:
             fp, checked, missing = core.check_files(entries, args.check_files)
             problems += fp
-            print("files re-hashed: %d, not found in folder: %d" % (len(checked), len(missing)))
+            line = "files re-hashed: %d, not found in folder: %d" % (len(checked), len(missing))
+            if missing:
+                line += " (%s)" % ", ".join(missing)
+            print(line)
         if problems:
             print("FAIL")
             for x in problems:
