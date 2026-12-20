@@ -158,7 +158,16 @@ def run(args):
     elif args.cmd == "verify":
         entries = core.read_log(args.log)
         if args.exhibit:
-            problems = core.verify_exhibit(entries, args.exhibit)
+            ex_keys = None
+            ex_path = _keys_path(args)
+            if args.require_signatures and not ex_path:
+                raise core.CustodyError(
+                    "signatures cannot be required without a public keys file: pass --keys, "
+                    "or make one with 'key new' (it writes %s)" % signing.DEFAULT_KEYS)
+            if ex_path:
+                ex_keys = signing.load_keys(ex_path)
+            problems = core.verify_exhibit(entries, args.exhibit, keys=ex_keys,
+                                           require_signatures=args.require_signatures)
             if problems:
                 print("FAIL")
                 for x in problems:

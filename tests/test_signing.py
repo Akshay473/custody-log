@@ -187,6 +187,42 @@ class TestSigningCli(Base):
         self.assertEqual(code, 2)
 
 
+class TestExhibitVerification(Base):
+    def rewrite(self, rows):
+        rows[0]["reason"] = "changed"
+        rows[0]["entry_hash"] = core.compute_entry_hash(rows[0])
+        with open(self.log, "w", encoding="utf-8") as fh:
+            for r in rows:
+                fh.write(json.dumps(r, sort_keys=True) + "\n")
+
+    def test_a_rewritten_exhibit_is_caught_with_keys(self):
+        self.add_signed()
+        rows = self.entries()
+        self.rewrite(rows)
+        problems = core.verify_exhibit(self.entries(), "EV-001", keys=signing.load_keys(self.keys))
+        self.assertTrue(any("signature does not match" in p for p in problems))
+
+    def test_without_keys_it_only_checks_the_chain(self):
+        self.add_signed()
+        rows = self.entries()
+        self.rewrite(rows)
+        self.assertEqual(core.verify_exhibit(self.entries(), "EV-001"), [])
+
+    def test_cli_exhibit_check_uses_the_keys_file(self):
+        main(["--log", self.log, "add", self.f, "--actor", "Akshay", "--reason", "seized",
+              "--sign", self.keyfile, "--case", "CR-1"])
+        self.assertEqual(main(["--log", self.log, "verify", "--exhibit", "EV-001"]), 0)
+        self.rewrite(self.entries())
+        self.assertEqual(main(["--log", self.log, "verify", "--exhibit", "EV-001"]), 1)
+
+    def test_cli_exhibit_check_needs_keys_when_signatures_are_required(self):
+        main(["--log", self.log, "add", self.f, "--actor", "Akshay", "--reason", "seized",
+              "--sign", self.keyfile])
+        os.remove(self.keys)
+        self.assertEqual(main(["--log", self.log, "verify", "--exhibit", "EV-001",
+                               "--require-signatures"]), 2)
+
+
 class TestReport(Base):
     def test_report_says_when_signatures_are_not_checked(self):
         self.add_signed()

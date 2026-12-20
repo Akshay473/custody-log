@@ -265,11 +265,13 @@ def verify_chain(entries, expected_head=None, keys=None, require_signatures=Fals
     return problems
 
 
-def verify_exhibit(entries, evidence_id):
+def verify_exhibit(entries, evidence_id, keys=None, require_signatures=False):
     """Verify one exhibit's own chain, without needing the rest of the log.
 
-    Checks each entry's hash and the prev_exhibit_hash links between the
-    entries recorded for that exhibit.
+    Checks each entry's hash, the prev_exhibit_hash links between the entries
+    recorded for that exhibit, and the signatures when public keys are given.
+    Without the signature check, someone who rewrote an exhibit and recomputed
+    every hash would still get a clean result here.
     """
     rows = [e for e in entries if e.get("evidence_id") == evidence_id]
     problems = []
@@ -284,6 +286,15 @@ def verify_exhibit(entries, evidence_id):
                 problems.append("%s entry %d: prev_exhibit_hash does not match the previous entry"
                                 % (evidence_id, n))
         prev = e.get("entry_hash")
+    if keys is not None or require_signatures:
+        from .signing import check_entry
+        for e in rows:
+            if "signature" in e:
+                if keys is not None:
+                    problems.extend(check_entry(e, keys))
+            elif require_signatures:
+                problems.append("%s entry %s: not signed (signatures were required)"
+                                % (evidence_id, e.get("index")))
     return problems
 
 
