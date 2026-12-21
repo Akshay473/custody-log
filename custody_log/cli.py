@@ -168,6 +168,11 @@ def run(args):
                 ex_keys = signing.load_keys(ex_path)
             problems = core.verify_exhibit(entries, args.exhibit, keys=ex_keys,
                                            require_signatures=args.require_signatures)
+            if args.head:
+                actual = core.exhibit_head(entries, args.exhibit)
+                if actual != args.head:
+                    problems.append("%s head hash %s does not match the expected head %s "
+                                    "(entries removed or replaced?)" % (args.exhibit, actual, args.head))
             if problems:
                 print("FAIL")
                 for x in problems:

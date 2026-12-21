@@ -156,6 +156,25 @@ class TestCaseCli(Base):
         with self.assertRaises(core.CustodyError):
             core.exhibit_head(self.entries(), "EV-404")
 
+    def test_verify_exhibit_against_a_saved_head(self):
+        self.case_log()
+        saved = core.exhibit_head(self.entries(), "EV-001")
+        self.assertEqual(main(["--log", self.log, "verify", "--exhibit", "EV-001", "--head", saved]), 0)
+
+    def test_a_removed_last_entry_fails_against_the_saved_head(self):
+        self.case_log()
+        saved = core.exhibit_head(self.entries(), "EV-001")
+        rows = self.entries()
+        with open(self.log, "w", encoding="utf-8") as fh:
+            for r in rows[:-1]:
+                fh.write(json.dumps(r, sort_keys=True) + "\n")
+        self.assertEqual(main(["--log", self.log, "verify", "--exhibit", "EV-001", "--head", saved]), 1)
+
+    def test_a_wrong_head_fails(self):
+        self.case_log()
+        self.assertEqual(main(["--log", self.log, "verify", "--exhibit", "EV-001",
+                               "--head", "0" * 64]), 1)
+
     def test_head_exhibit_flag(self):
         self.case_log()
         self.assertEqual(main(["--log", self.log, "head", "--exhibit", "EV-001"]), 0)
