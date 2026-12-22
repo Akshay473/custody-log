@@ -46,11 +46,11 @@ def _norm(text):
     return re.sub(r"\s+", " ", str(text or "").strip().lower())
 
 
-def read_csv(path):
+def read_csv(path, delimiter=","):
     if not os.path.exists(path):
         raise CustodyError("register not found: %s" % path)
     with open(path, "r", encoding="utf-8-sig", newline="") as f:
-        rows = list(csv.reader(f))
+        rows = list(csv.reader(f, delimiter=delimiter))
     return _table(rows)
 
 
@@ -121,10 +121,10 @@ def read_xlsx(path, sheet_index=0):
 
 def read_register(path, sheet_index=0):
     lower = path.lower()
-    if lower.endswith(".csv") or lower.endswith(".tsv"):
-        if lower.endswith(".tsv"):
-            raise CustodyError("use a comma-separated .csv; .tsv is not supported yet")
+    if lower.endswith(".csv"):
         return read_csv(path)
+    if lower.endswith(".tsv"):
+        return read_csv(path, delimiter="\t")
     if lower.endswith(".xlsx") or lower.endswith(".xlsm"):
         return read_xlsx(path, sheet_index)
     raise CustodyError("unsupported register type: %s (use .csv or .xlsx)" % path)

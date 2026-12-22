@@ -164,6 +164,24 @@ class TestImport(Base):
         self.assertEqual(rows[0]["signed_by"], "Akshay")
         self.assertEqual(core.verify_chain(rows, keys=signing.load_keys(keys)), [])
 
+    def test_reads_a_tab_separated_register(self):
+        path = os.path.join(self.d, "reg.tsv")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("Case No\tExhibit No\tDescription\tCollected by\n")
+            fh.write("CR-1/2026\tEV-001\tLaptop\tAkshay\n")
+        headers, rows = importers.read_register(path)
+        self.assertEqual(headers, ["Case No", "Exhibit No", "Description", "Collected by"])
+        self.assertEqual(rows, [["CR-1/2026", "EV-001", "Laptop", "Akshay"]])
+
+    def test_import_from_tsv_end_to_end(self):
+        path = os.path.join(self.d, "reg.tsv")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("Exhibit No\tDescription\tCollected by\n")
+            fh.write("EV-001\tLaptop\tAkshay\n")
+        self.assertEqual(main(["--log", self.log, "import", path, "--dir", "evidence"]), 0)
+        self.assertEqual(self.entries()[0]["evidence_id"], "EV-001")
+        self.assertEqual(core.verify_chain(self.entries()), [])
+
     def test_import_from_xlsx_end_to_end(self):
         path = os.path.join(self.d, "reg.xlsx")
         with open(path, "wb") as fh:
