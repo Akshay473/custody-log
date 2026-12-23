@@ -46,16 +46,18 @@ def _norm(text):
     return re.sub(r"\s+", " ", str(text or "").strip().lower())
 
 
-def read_csv(path, delimiter=","):
+def read_csv(path, delimiter=",", skip_rows=0):
     if not os.path.exists(path):
         raise CustodyError("register not found: %s" % path)
     with open(path, "r", encoding="utf-8-sig", newline="") as f:
         rows = list(csv.reader(f, delimiter=delimiter))
-    return _table(rows)
+    return _table(rows, skip_rows)
 
 
-def _table(rows):
+def _table(rows, skip_rows=0):
     rows = [r for r in rows if any(str(c).strip() for c in r)]
+    if skip_rows:
+        rows = rows[skip_rows:]
     if not rows:
         raise CustodyError("the register has no rows")
     headers = [str(h).strip() for h in rows[0]]
@@ -73,7 +75,7 @@ def _col(ref):
     return n - 1
 
 
-def read_xlsx(path, sheet_index=0):
+def read_xlsx(path, sheet_index=0, skip_rows=0):
     if not os.path.exists(path):
         raise CustodyError("register not found: %s" % path)
     try:
@@ -116,17 +118,17 @@ def read_xlsx(path, sheet_index=0):
             if cells:
                 width = max(cells) + 1
                 rows.append([cells.get(i, "") for i in range(width)])
-    return _table(rows)
+    return _table(rows, skip_rows)
 
 
-def read_register(path, sheet_index=0):
+def read_register(path, sheet_index=0, skip_rows=0):
     lower = path.lower()
     if lower.endswith(".csv"):
-        return read_csv(path)
+        return read_csv(path, skip_rows=skip_rows)
     if lower.endswith(".tsv"):
-        return read_csv(path, delimiter="\t")
+        return read_csv(path, delimiter="\t", skip_rows=skip_rows)
     if lower.endswith(".xlsx") or lower.endswith(".xlsm"):
-        return read_xlsx(path, sheet_index)
+        return read_xlsx(path, sheet_index, skip_rows)
     raise CustodyError("unsupported register type: %s (use .csv or .xlsx)" % path)
 
 
