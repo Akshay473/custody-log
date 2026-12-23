@@ -71,6 +71,8 @@ def main(argv=None):
     im.add_argument("--actor", help="holder to use when the register has no holder column")
     im.add_argument("--case", dest="case_id", help="case id to use when the register has no case column")
     im.add_argument("--sheet", type=int, default=1, metavar="N", help="worksheet number for .xlsx (default 1)")
+    im.add_argument("--skip-rows", type=int, default=0, metavar="N",
+                    help="ignore N non-empty rows at the top, for a register with a title row")
     im.add_argument("--allow-missing-files", action="store_true",
                     help="record rows whose file is not in --dir, marked as not hashed")
     im.add_argument("--dry-run", action="store_true", help="show what would be imported and write nothing")
@@ -226,7 +228,9 @@ def run(args):
         else:
             print(text, end="")
     elif args.cmd == "import":
-        headers, rows = importers.read_register(args.register, args.sheet - 1)
+        if args.skip_rows < 0:
+            raise core.CustodyError("--skip-rows cannot be negative")
+        headers, rows = importers.read_register(args.register, args.sheet - 1, args.skip_rows)
         mapping = importers.guess_mapping(headers)
         mapping.update(importers.parse_mapping(args.map))
         plans, skipped, _problems = importers.plan(headers, rows, mapping, args.dir, args.actor, args.case_id)

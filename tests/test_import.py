@@ -164,6 +164,30 @@ class TestImport(Base):
         self.assertEqual(rows[0]["signed_by"], "Akshay")
         self.assertEqual(core.verify_chain(rows, keys=signing.load_keys(keys)), [])
 
+    def test_skip_rows_ignores_a_title_row(self):
+        path = os.path.join(self.d, "titled.csv")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("Evidence register - Case CR-1/2026\n")
+            fh.write("Printed 2026-12-22\n")
+            fh.write("Exhibit No,Description,Collected by\n")
+            fh.write("EV-001,Laptop,Akshay\n")
+        headers, rows = importers.read_register(path, 0, 2)
+        self.assertEqual(headers, ["Exhibit No", "Description", "Collected by"])
+        self.assertEqual(rows, [["EV-001", "Laptop", "Akshay"]])
+
+    def test_skip_rows_end_to_end(self):
+        path = os.path.join(self.d, "titled.csv")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("Register for CR-1/2026\n")
+            fh.write("Exhibit No,Description,Collected by\n")
+            fh.write("EV-001,Laptop,Akshay\n")
+        self.assertEqual(main(["--log", self.log, "import", path, "--dir", "evidence",
+                               "--skip-rows", "1"]), 0)
+        self.assertEqual(self.entries()[0]["evidence_id"], "EV-001")
+
+    def test_negative_skip_rows_is_an_error(self):
+        self.assertEqual(main(["--log", self.log, "import", self.csv, "--skip-rows", "-1"]), 2)
+
     def test_reads_a_tab_separated_register(self):
         path = os.path.join(self.d, "reg.tsv")
         with open(path, "w", encoding="utf-8") as fh:
