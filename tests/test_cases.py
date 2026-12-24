@@ -180,6 +180,24 @@ class TestCaseCli(Base):
         self.assertEqual(main(["--log", self.log, "head", "--exhibit", "EV-001"]), 0)
         self.assertEqual(main(["--log", self.log, "head", "--exhibit", "EV-404"]), 2)
 
+    def test_list_shows_the_case(self):
+        import contextlib
+        import io
+        self.case_log()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main(["--log", self.log, "list"])
+        self.assertIn("EV-001 [CR-12/2026]", out.getvalue())
+
+    def test_list_without_cases_has_no_brackets(self):
+        import contextlib
+        import io
+        core.add_evidence(self.log, self.f, "A", "r")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main(["--log", self.log, "list"])
+        self.assertNotIn("[", out.getvalue())
+
     def test_list_filters_by_case(self):
         self.case_log()
         core.add_evidence(self.log, self.f, "A", "r", evidence_id="EV-003", case_id="CR-13/2026")

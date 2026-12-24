@@ -145,12 +145,15 @@ def run(args):
         entries = core.read_log(args.log)
         if args.case_id:
             entries = [e for e in entries if e.get("case_id") == args.case_id]
+        show_case = any(e.get("case_id") for e in entries)
         for e in entries:
             extra = ""
             if e.get("fields"):
                 extra = " " + " ".join("%s=%s" % (k, e["fields"][k]) for k in sorted(e["fields"]))
-            print("%d %s %s %s %s -> %s %s%s" % (e["index"], e["timestamp"], e["action"], e["evidence_id"],
-                                                 e["from"] or "-", e["to"], e["reason"], extra))
+            case = (" [%s]" % e["case_id"]) if (show_case and e.get("case_id")) else ""
+            print("%d %s %s %s%s %s -> %s %s%s" % (e["index"], e["timestamp"], e["action"],
+                                                   e["evidence_id"], case, e["from"] or "-", e["to"],
+                                                   e["reason"], extra))
     elif args.cmd == "head":
         entries = core.read_log(args.log)
         if args.exhibit:
