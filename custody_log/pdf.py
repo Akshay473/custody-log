@@ -220,6 +220,11 @@ def build_pdf(entries, title=None, profile=None, keys=None):
     pdf.gap(4)
     pdf.line("Log integrity: %s (%d entries)" % (status, len(entries)), "F1", HEADING)
     pdf.line("Head hash: %s" % head_hash(entries), "F3", 8)
+    cases = sorted({e["case_id"] for e in entries if e.get("case_id")})
+    if len(cases) == 1:
+        pdf.line("Case: %s" % cases[0], "F1", 10)
+    elif cases:
+        pdf.line("Cases: %s" % ", ".join(cases), "F1", 10)
     if profile is not None:
         pdf.line("Format: %s (profile sha256 %s)" % (profile.name, profile.sha256), "F1", 9)
     signed = [e for e in entries if "signature" in e]

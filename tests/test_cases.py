@@ -138,6 +138,20 @@ class TestCaseCli(Base):
         text = build_report(self.entries())
         self.assertIn("| # | Time (UTC) | Action | From | To | Reason |", text)
 
+    def test_pdf_names_the_case(self):
+        self.case_log()
+        data = build_pdf(self.entries())
+        self.assertIn(b"Case: CR-12/2026", data)
+
+    def test_pdf_of_a_filtered_case_names_it(self):
+        self.case_log()
+        rows = [e for e in self.entries() if e.get("case_id") == "CR-12/2026"]
+        self.assertIn(b"Case: CR-12/2026", build_pdf(rows))
+
+    def test_pdf_without_cases_has_no_case_line(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        self.assertNotIn(b"Case:", build_pdf(self.entries()))
+
     def test_pdf_carries_the_case_column(self):
         self.case_log()
         data = build_pdf(self.entries())
