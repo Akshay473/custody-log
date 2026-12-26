@@ -145,6 +145,10 @@ def run(args):
         entries = core.read_log(args.log)
         if args.case_id:
             entries = [e for e in entries if e.get("case_id") == args.case_id]
+            if not entries:
+                # An empty list looks the same as a command that did nothing, so
+                # say it plainly, the way report --case does.
+                raise core.CustodyError("no entries for case %s" % args.case_id)
         show_case = any(e.get("case_id") for e in entries)
         for e in entries:
             extra = ""

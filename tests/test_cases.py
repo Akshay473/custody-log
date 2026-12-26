@@ -217,6 +217,29 @@ class TestCaseCli(Base):
         core.add_evidence(self.log, self.f, "A", "r", evidence_id="EV-003", case_id="CR-13/2026")
         self.assertEqual(main(["--log", self.log, "list", "--case", "CR-12/2026"]), 0)
 
+    def test_list_with_no_entries_for_a_case_says_so(self):
+        import contextlib
+        import io
+        self.case_log()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = main(["--log", self.log, "list", "--case", "CR-99/2026"])
+        self.assertEqual(code, 2)
+        self.assertIn("no entries for case CR-99/2026", err.getvalue())
+
+    def test_list_still_prints_the_entries_of_a_case(self):
+        import contextlib
+        import io
+        self.case_log()
+        core.add_evidence(self.log, self.f, "A", "r", evidence_id="EV-003", case_id="CR-13/2026")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = main(["--log", self.log, "list", "--case", "CR-12/2026"])
+        self.assertEqual(code, 0)
+        text = out.getvalue()
+        self.assertIn("EV-001", text)
+        self.assertNotIn("EV-003", text)
+
 
 if __name__ == "__main__":
     unittest.main()
