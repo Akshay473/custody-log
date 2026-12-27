@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import tempfile
 import unittest
 
@@ -108,6 +109,49 @@ class TestCore(Base):
         self.assertEqual(len(core.check_files(entries, self.d)[0]), 1)
         os.remove(self.f)
         self.assertEqual(core.check_files(entries, self.d)[2], ["EV-001"])
+
+    def test_check_files_finds_a_file_in_a_subfolder(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        sub = os.path.join(self.d, "case-12")
+        os.makedirs(sub)
+        os.rename(self.f, os.path.join(sub, "disk.img"))
+        problems, checked, missing = core.check_files(core.read_log(self.log), self.d)
+        self.assertEqual(problems, [])
+        self.assertEqual(checked, ["EV-001"])
+        self.assertEqual(missing, [])
+
+    def test_check_files_still_catches_a_changed_file_in_a_subfolder(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        sub = os.path.join(self.d, "case-12")
+        os.makedirs(sub)
+        os.rename(self.f, os.path.join(sub, "disk.img"))
+        with open(os.path.join(sub, "disk.img"), "ab") as _f:
+            _f.write(b"x")
+        problems, checked, missing = core.check_files(core.read_log(self.log), self.d)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("differs from the hash recorded", problems[0])
+        self.assertEqual(missing, [])
+
+    def test_check_files_refuses_to_guess_between_two_files_of_the_same_name(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        for name in ("case-12", "case-13"):
+            os.makedirs(os.path.join(self.d, name))
+            shutil.copy(self.f, os.path.join(self.d, name, "disk.img"))
+        os.remove(self.f)
+        problems, checked, missing = core.check_files(core.read_log(self.log), self.d)
+        self.assertEqual(checked, [])
+        self.assertEqual(missing, [])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("the same file name is in 2 places", problems[0])
+        self.assertIn("case-12/disk.img", problems[0])
+
+    def test_check_files_reports_a_file_that_is_nowhere(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        os.remove(self.f)
+        problems, checked, missing = core.check_files(core.read_log(self.log), self.d)
+        self.assertEqual(problems, [])
+        self.assertEqual(checked, [])
+        self.assertEqual(missing, ["EV-001"])
 
     def test_missing_log(self):
         with self.assertRaises(core.CustodyError):

@@ -312,8 +312,22 @@ def cases(entries):
     return out
 
 
+def files_by_name(base_dir):
+    """Map every file name below base_dir to the paths that carry it."""
+    found = {}
+    for root, _dirs, files in os.walk(base_dir):
+        for name in files:
+            found.setdefault(name, []).append(os.path.join(root, name))
+    return found
+
+
 def check_files(entries, base_dir):
     """Re-hash files that exist in base_dir and compare with the recorded hash.
+
+    A file is looked for at base_dir/filename first, then anywhere below
+    base_dir by its name, because evidence is usually filed in a folder per
+    case. A name that appears in more than one place is reported instead of
+    being guessed at, since the wrong file would be a false "changed" verdict.
 
     Returns (problems, checked, missing)."""
     problems, checked, missing = [], [], []
@@ -321,13 +335,28 @@ def check_files(entries, base_dir):
     for e in entries:
         if e.get("action") == "add":
             seen[e["evidence_id"]] = e
+    index = None
     for eid, e in seen.items():
         if not e.get("sha256"):
             continue
         p = os.path.join(base_dir, e["filename"])
         if not os.path.isfile(p):
-            missing.append(eid)
-            continue
+            if index is None:
+                index = files_by_name(base_dir)
+            name = os.path.basename(e["filename"].replace("\\", "/"))
+            hits = index.get(name, [])
+            if len(hits) == 1:
+                p = hits[0]
+            elif len(hits) > 1:
+                problems.append(
+                    "%s (%s): the same file name is in %d places under %s (%s), so it was not "
+                    "checked; pass the folder that holds it"
+                    % (eid, e["filename"], len(hits), base_dir,
+                       ", ".join(sorted(os.path.relpath(h, base_dir).replace("\\", "/") for h in hits)[:5])))
+                continue
+            else:
+                missing.append(eid)
+                continue
         checked.append(eid)
         if sha256_file(p) != e["sha256"]:
             problems.append("%s (%s): file hash differs from the hash recorded when it was added" % (eid, e["filename"]))
