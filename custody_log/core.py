@@ -352,7 +352,7 @@ def check_files(entries, base_dir):
                     "%s (%s): the same file name is in %d places under %s (%s), so it was not "
                     "checked; pass the folder that holds it"
                     % (eid, e["filename"], len(hits), base_dir,
-                       ", ".join(sorted(os.path.relpath(h, base_dir) for h in hits)[:5])))
+                       ", ".join(sorted(os.path.relpath(h, base_dir).replace("\\", "/") for h in hits)[:5])))
                 continue
             else:
                 missing.append(eid)
