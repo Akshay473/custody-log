@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -152,6 +154,40 @@ class TestCore(Base):
         self.assertEqual(problems, [])
         self.assertEqual(checked, [])
         self.assertEqual(missing, ["EV-001"])
+
+    def test_report_to_a_folder_that_does_not_exist_is_a_clear_error(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = main(["--log", self.log, "report", "--out", os.path.join(self.d, "nodir", "r.md")])
+        self.assertEqual(code, 2)
+        self.assertIn("cannot write", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_pdf_to_a_folder_that_does_not_exist_is_a_clear_error(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = main(["--log", self.log, "report", "--pdf", os.path.join(self.d, "nodir", "r.pdf")])
+        self.assertEqual(code, 2)
+        self.assertIn("cannot write", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_check_files_on_a_file_is_a_clear_error(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = main(["--log", self.log, "verify", "--check-files", self.f])
+        self.assertEqual(code, 2)
+        self.assertIn("--check-files needs a folder", err.getvalue())
+
+    def test_check_files_on_a_folder_that_does_not_exist_is_a_clear_error(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = main(["--log", self.log, "verify", "--check-files", os.path.join(self.d, "nope")])
+        self.assertEqual(code, 2)
+        self.assertIn("--check-files needs a folder", err.getvalue())
 
     def test_missing_log(self):
         with self.assertRaises(core.CustodyError):
