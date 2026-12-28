@@ -99,6 +99,22 @@ def main(argv=None):
         return 2
 
 
+def _write_report(path, data, binary):
+    """Write a report, turning an unusable path into the tool's own error.
+
+    A missing folder used to come out as a Python traceback, which reads as a
+    bug in the tool rather than as "that folder is not there"."""
+    try:
+        if binary:
+            with open(path, "wb") as f:
+                f.write(data)
+        else:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(data)
+    except OSError as e:
+        raise core.CustodyError("cannot write %s: %s" % (path, e.strerror or e))
+
+
 def _profile(spec):
     return profiles.load_profile(spec) if spec else None
 
@@ -200,6 +216,11 @@ def run(args):
         problems = core.verify_chain(entries, args.head, keys=keys,
                                      require_signatures=args.require_signatures)
         if args.check_files:
+            if not os.path.isdir(args.check_files):
+                # Every file would come back "not found", which reads as missing
+                # evidence when the folder is simply wrong.
+                raise core.CustodyError("--check-files needs a folder, and %s is not one"
+                                        % args.check_files)
             fp, checked, missing = core.check_files(entries, args.check_files)
             problems += fp
             line = "files re-hashed: %d, not found in folder: %d" % (len(checked), len(missing))
@@ -225,12 +246,10 @@ def run(args):
             report_keys = signing.load_keys(keys_path)
         text = build_report(entries, args.title, prof, report_keys)
         if args.pdf:
-            with open(args.pdf, "wb") as f:
-                f.write(build_pdf(entries, args.title, prof, report_keys))
+            _write_report(args.pdf, build_pdf(entries, args.title, prof, report_keys), True)
             print("wrote %s" % args.pdf)
         if args.out:
-            with open(args.out, "w", encoding="utf-8") as f:
-                f.write(text)
+            _write_report(args.out, text, False)
             print("wrote %s" % args.out)
         else:
             print(text, end="")
