@@ -189,6 +189,40 @@ class TestCore(Base):
         self.assertEqual(code, 2)
         self.assertIn("--check-files needs a folder", err.getvalue())
 
+    def test_add_refuses_a_folder(self):
+        sub = os.path.join(self.d, "case-12")
+        os.makedirs(sub)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = main(["--log", self.log, "add", sub, "--actor", "A", "--reason", "r"])
+        self.assertEqual(code, 2)
+        self.assertIn("is a folder, not a file to record", err.getvalue())
+        self.assertEqual(core.read_log(self.log), [])
+
+    def test_add_refuses_a_blank_actor(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = main(["--log", self.log, "add", self.f, "--actor", "   ", "--reason", "r"])
+        self.assertEqual(code, 2)
+        self.assertIn("--actor cannot be blank", err.getvalue())
+        self.assertEqual(core.read_log(self.log), [])
+
+    def test_add_refuses_a_blank_reason(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = main(["--log", self.log, "add", self.f, "--actor", "A", "--reason", ""])
+        self.assertEqual(code, 2)
+        self.assertIn("--reason cannot be blank", err.getvalue())
+
+    def test_handover_refuses_a_blank_recipient(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = main(["--log", self.log, "handover", "EV-001", "--from", "A", "--to", " ", "--reason", "r"])
+        self.assertEqual(code, 2)
+        self.assertIn("--to cannot be blank", err.getvalue())
+        self.assertEqual(len(core.read_log(self.log)), 1)
+
     def test_missing_log(self):
         with self.assertRaises(core.CustodyError):
             core.read_log(os.path.join(self.d, "nope"))

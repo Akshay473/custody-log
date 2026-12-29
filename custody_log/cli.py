@@ -99,6 +99,15 @@ def main(argv=None):
         return 2
 
 
+def _require_names(value, flag):
+    """Refuse a blank name where the log needs one.
+
+    --actor "" passes argparse's required check and writes an entry whose
+    holder is empty, which says nothing in a custody log."""
+    if not (value or "").strip():
+        raise core.CustodyError("--%s cannot be blank" % flag)
+
+
 def _write_report(path, data, binary):
     """Write a report, turning an unusable path into the tool's own error.
 
@@ -147,12 +156,17 @@ def run(args):
         print("created %s" % args.log)
     elif args.cmd == "add":
         prof = _profile(args.profile)
+        _require_names(args.actor, "actor")
+        _require_names(args.reason, "reason")
         values = _fields(args, prof, "add")
         e = core.add_evidence(args.log, args.file, args.actor, args.reason, args.evidence_id,
                               extra_fields=values, case_id=args.case_id, sign_with=_signer(args))
         print("%s added: %s sha256=%s" % (e["evidence_id"], e["filename"], e["sha256"]))
     elif args.cmd == "handover":
         prof = _profile(args.profile)
+        _require_names(args.from_person, "from")
+        _require_names(args.to_person, "to")
+        _require_names(args.reason, "reason")
         values = _fields(args, prof, "handover")
         e = core.handover(args.log, args.evidence_id, args.from_person, args.to_person, args.reason,
                           args.file, extra_fields=values, case_id=args.case_id, sign_with=_signer(args))

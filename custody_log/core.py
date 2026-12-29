@@ -122,6 +122,8 @@ def _append(path, fields, timestamp=None, sign_with=None):
 
 def add_evidence(path, file_path, actor, reason, evidence_id=None, timestamp=None, extra_fields=None,
                  case_id=None, sign_with=None):
+    if os.path.isdir(file_path):
+        raise CustodyError("%s is a folder, not a file to record" % file_path)
     if not os.path.isfile(file_path):
         raise CustodyError("file not found: %s" % file_path)
     entries = read_log(path)
