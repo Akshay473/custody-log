@@ -173,6 +173,10 @@ def run(args):
         print("%s handed from %s to %s (entry %d)" % (e["evidence_id"], e["from"], e["to"], e["index"]))
     elif args.cmd == "list":
         entries = core.read_log(args.log)
+        if not entries and not args.case_id:
+            # An empty list and a command that did nothing look identical.
+            print("no entries in this log yet")
+            return 0
         if args.case_id:
             entries = [e for e in entries if e.get("case_id") == args.case_id]
             if not entries:
@@ -190,6 +194,9 @@ def run(args):
                                                    e["reason"], extra))
     elif args.cmd == "head":
         entries = core.read_log(args.log)
+        if not entries and not args.exhibit:
+            print("note: this log has no entries yet, so this is the empty-log hash, "
+                  "not the head of anything", file=sys.stderr)
         if args.exhibit:
             print(core.exhibit_head(entries, args.exhibit))
         else:
