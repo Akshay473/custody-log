@@ -223,6 +223,28 @@ class TestCore(Base):
         self.assertIn("--to cannot be blank", err.getvalue())
         self.assertEqual(len(core.read_log(self.log)), 1)
 
+    def test_list_on_an_empty_log_says_so(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = main(["--log", self.log, "list"])
+        self.assertEqual(code, 0)
+        self.assertIn("no entries in this log yet", out.getvalue())
+
+    def test_head_on_an_empty_log_still_prints_the_hash_but_says_what_it_is(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(["--log", self.log, "head"])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue().strip(), core.GENESIS)
+        self.assertIn("empty-log hash", err.getvalue())
+
+    def test_head_on_a_log_with_entries_prints_no_note(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            main(["--log", self.log, "head"])
+        self.assertNotIn("empty-log hash", err.getvalue())
+
     def test_missing_log(self):
         with self.assertRaises(core.CustodyError):
             core.read_log(os.path.join(self.d, "nope"))
