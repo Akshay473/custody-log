@@ -210,7 +210,15 @@ def build_pdf(entries, title=None, profile=None, keys=None):
     from .core import head_hash, verify_chain
 
     problems = verify_chain(entries)
-    status = "INTACT" if not problems else "BROKEN"
+    signed = [e for e in entries if "signature" in e]
+    bad = []
+    if keys is not None:
+        from .signing import check_entry
+        for e in signed:
+            bad.extend(check_entry(e, keys))
+    # A signature that does not check out means the entry is not what was
+    # signed, so the PDF must not open by calling the log intact.
+    status = "INTACT" if not problems and not bad else "BROKEN"
     if title is None:
         title = profile.title if profile is not None else "Chain of custody report"
 
@@ -227,16 +235,11 @@ def build_pdf(entries, title=None, profile=None, keys=None):
         pdf.line("Cases: %s" % ", ".join(cases), "F1", 10)
     if profile is not None:
         pdf.line("Format: %s (profile sha256 %s)" % (profile.name, profile.sha256), "F1", 9)
-    signed = [e for e in entries if "signature" in e]
     if signed:
         if keys is None:
             pdf.line("Signatures: %d of %d entries signed (not checked here)"
                      % (len(signed), len(entries)), "F1", 9)
         else:
-            from .signing import check_entry
-            bad = []
-            for e in signed:
-                bad.extend(check_entry(e, keys))
             if bad:
                 pdf.line("Signatures: %d of %d entries signed, %d problems"
                          % (len(signed), len(entries), len(bad)), "F1", 9)

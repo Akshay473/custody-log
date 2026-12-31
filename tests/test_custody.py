@@ -245,6 +245,35 @@ class TestCore(Base):
             main(["--log", self.log, "head"])
         self.assertNotIn("empty-log hash", err.getvalue())
 
+    def test_a_broken_signature_stops_the_report_calling_the_log_intact(self):
+        from custody_log import signing
+        from custody_log.core import compute_entry_hash
+        secret, keys = os.path.join(self.d, "ak.key"), os.path.join(self.d, "keys.json")
+        signing.new_key("Akshay", secret, keys)
+        core.add_evidence(self.log, self.f, "Akshay", "r", sign_with=signing.load_secret(secret))
+        self.assertIn("INTACT", build_report(core.read_log(self.log), keys=signing.load_keys(keys)))
+        lines = open(self.log).read().splitlines()
+        e = json.loads(lines[0]); e["reason"] = "changed"; e.pop("entry_hash", None)
+        e["entry_hash"] = compute_entry_hash(e)
+        open(self.log, "w").write(json.dumps(e, sort_keys=True) + "\n")
+        text = build_report(core.read_log(self.log), keys=signing.load_keys(keys))
+        self.assertIn("Log integrity: **BROKEN**", text)
+        self.assertIn("signature does not match", text)
+
+    def test_the_pdf_also_stops_calling_it_intact(self):
+        from custody_log import signing
+        from custody_log.core import compute_entry_hash
+        from custody_log.pdf import build_pdf
+        secret, keys = os.path.join(self.d, "ak.key"), os.path.join(self.d, "keys.json")
+        signing.new_key("Akshay", secret, keys)
+        core.add_evidence(self.log, self.f, "Akshay", "r", sign_with=signing.load_secret(secret))
+        self.assertIn(b"Log integrity: INTACT", build_pdf(core.read_log(self.log), keys=signing.load_keys(keys)))
+        lines = open(self.log).read().splitlines()
+        e = json.loads(lines[0]); e["reason"] = "changed"; e.pop("entry_hash", None)
+        e["entry_hash"] = compute_entry_hash(e)
+        open(self.log, "w").write(json.dumps(e, sort_keys=True) + "\n")
+        self.assertIn(b"Log integrity: BROKEN", build_pdf(core.read_log(self.log), keys=signing.load_keys(keys)))
+
     def test_missing_log(self):
         with self.assertRaises(core.CustodyError):
             core.read_log(os.path.join(self.d, "nope"))

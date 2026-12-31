@@ -48,7 +48,14 @@ def _default_label(key):
 
 def build_report(entries, title=None, profile=None, keys=None):
     problems = verify_chain(entries)
-    status = "INTACT" if not problems else "BROKEN"
+    signed = [e for e in entries if "signature" in e]
+    sig_problems = []
+    if keys is not None:
+        for e in signed:
+            sig_problems.extend(check_entry(e, keys))
+    # A signature that does not check out means the entry is not what was
+    # signed, so the report must not open by calling the log intact.
+    status = "INTACT" if not problems and not sig_problems else "BROKEN"
     if title is None:
         title = profile.title if profile is not None else DEFAULT_TITLE
     lines = ["# " + title, ""]
@@ -66,15 +73,11 @@ def build_report(entries, title=None, profile=None, keys=None):
     if profile is not None:
         lines.append("Format: %s (profile sha256 `%s`)" % (profile.name, profile.sha256))
         lines.append("")
-    signed = [e for e in entries if "signature" in e]
     if signed:
         if keys is None:
             lines.append("Signatures: %d of %d entries signed (not checked here; pass --keys to check)"
                          % (len(signed), len(entries)))
         else:
-            sig_problems = []
-            for e in signed:
-                sig_problems.extend(check_entry(e, keys))
             if sig_problems:
                 lines.append("Signatures: %d of %d entries signed, **%d problem%s**"
                              % (len(signed), len(entries), len(sig_problems),
