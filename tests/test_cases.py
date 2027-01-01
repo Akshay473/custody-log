@@ -194,6 +194,30 @@ class TestCaseCli(Base):
         self.assertEqual(main(["--log", self.log, "head", "--exhibit", "EV-001"]), 0)
         self.assertEqual(main(["--log", self.log, "head", "--exhibit", "EV-404"]), 2)
 
+    def test_verify_exhibit_works_on_a_log_with_no_cases(self):
+        core.add_evidence(self.log, self.f, "A", "r")
+        core.handover(self.log, "EV-001", "A", "B", "r")
+        entries = core.read_log(self.log)
+        self.assertEqual(core.verify_exhibit(entries, "EV-001"), [])
+        self.assertEqual(main(["--log", self.log, "verify", "--exhibit", "EV-001"]), 0)
+
+    def test_verify_exhibit_still_catches_a_broken_link_in_a_case_log(self):
+        self.case_log()
+        core.handover(self.log, "EV-002", "Akshay", "Lab", "analysis")
+        entries = core.read_log(self.log)
+        self.assertEqual(core.verify_exhibit(entries, "EV-002"), [])
+        rows = [e for e in entries if e["evidence_id"] == "EV-002"]
+        rows[-1]["prev_exhibit_hash"] = core.GENESIS
+        self.assertTrue(any("prev_exhibit_hash" in p for p in core.verify_exhibit(entries, "EV-002")))
+
+    def test_a_deleted_exhibit_link_is_caught_as_a_changed_entry(self):
+        self.case_log()
+        entries = core.read_log(self.log)
+        rows = [e for e in entries if e["evidence_id"] == "EV-001"]
+        rows[-1].pop("prev_exhibit_hash", None)
+        problems = core.verify_exhibit(entries, "EV-001")
+        self.assertTrue(any("contents do not match entry_hash" in p for p in problems))
+
     def test_list_shows_the_case(self):
         import contextlib
         import io
