@@ -283,7 +283,10 @@ def verify_exhibit(entries, evidence_id, keys=None, require_signatures=False):
     for n, e in enumerate(rows, 1):
         if e.get("entry_hash") != compute_entry_hash(e):
             problems.append("%s entry %d: contents do not match entry_hash (edited?)" % (evidence_id, n))
-        if n > 1:
+        if "prev_exhibit_hash" in e:
+            # Only entries written under a case carry this link. An entry
+            # without one is covered by entry_hash alone, so deleting the link
+            # still shows up as a changed entry rather than a clean pass.
             if e.get("prev_exhibit_hash") != prev:
                 problems.append("%s entry %d: prev_exhibit_hash does not match the previous entry"
                                 % (evidence_id, n))
