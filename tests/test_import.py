@@ -218,5 +218,46 @@ class TestImport(Base):
         self.assertEqual(core.verify_chain(rows), [])
 
 
+class TestFilesNamedAfterTheExhibit(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.ev = os.path.join(self.d, "evidence")
+        os.makedirs(self.ev)
+        self.log = os.path.join(self.d, "log.jsonl")
+        core.init_log(self.log)
+        self.register = os.path.join(self.d, "register.csv")
+        with open(self.register, "w", encoding="utf-8") as f:
+            f.write("Exhibit No,Description\nEV-001,Laptop\nEV-002,Phone\nEV-003,Missing\n")
+
+    def test_a_file_named_with_an_extension_is_used(self):
+        for name in ("EV-001.pdf", "EV-002.jpeg"):
+            with open(os.path.join(self.ev, name), "wb") as f:
+                f.write(b"bytes")
+        self.assertEqual(main(["--log", self.log, "import", self.register, "--dir", self.ev]), 0)
+        entries = core.read_log(self.log)
+        self.assertEqual([e["filename"] for e in entries], ["EV-001.pdf", "EV-002.jpeg"])
+        self.assertTrue(all(e["sha256"] for e in entries))
+
+    def test_two_files_under_one_id_are_not_guessed_between(self):
+        for name in ("EV-001.pdf", "EV-001.jpeg"):
+            with open(os.path.join(self.ev, name), "wb") as f:
+                f.write(b"bytes")
+        plans, _skipped, _problems = importers.plan(
+            ["Exhibit No", "Description"], [["EV-001", "Laptop"]],
+            {"evidence_id": "Exhibit No", "reason": "Description"}, evidence_dir=self.ev)
+        self.assertIsNone(plans[0]["path"])
+        self.assertEqual(plans[0]["filename"], "EV-001")
+
+    def test_an_exact_file_name_still_wins(self):
+        with open(os.path.join(self.ev, "EV-001"), "wb") as f:
+            f.write(b"exact")
+        with open(os.path.join(self.ev, "EV-001.pdf"), "wb") as f:
+            f.write(b"other")
+        plans, _skipped, _problems = importers.plan(
+            ["Exhibit No", "Description"], [["EV-001", "Laptop"]],
+            {"evidence_id": "Exhibit No", "reason": "Description"}, evidence_dir=self.ev)
+        self.assertEqual(os.path.basename(plans[0]["path"]), "EV-001")
+
+
 if __name__ == "__main__":
     unittest.main()

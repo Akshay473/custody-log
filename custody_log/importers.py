@@ -158,6 +158,19 @@ def parse_mapping(pairs):
     return out
 
 
+def _files_named_like(evidence_dir, exhibit_id):
+    """Files in the folder whose name is the exhibit id plus an extension."""
+    found = []
+    prefix = exhibit_id + "."
+    for name in sorted(os.listdir(evidence_dir)):
+        full = os.path.join(evidence_dir, name)
+        if not os.path.isfile(full):
+            continue
+        if name == exhibit_id or name.startswith(prefix):
+            found.append(full)
+    return found
+
+
 def plan(headers, rows, mapping, evidence_dir=None, default_actor=None, default_case=None):
     """Work out the entries this register would create.
 
@@ -196,6 +209,15 @@ def plan(headers, rows, mapping, evidence_dir=None, default_actor=None, default_
             candidate = os.path.join(evidence_dir, os.path.basename(filename))
             if os.path.isfile(candidate):
                 path = candidate
+            else:
+                # A lab usually stores the file under the exhibit id with an
+                # extension, so "EV-001" in the register means EV-001.pdf on
+                # disk. Only a single match is used; two files under the same
+                # id are left for a person to sort out.
+                hits = _files_named_like(evidence_dir, eid)
+                if len(hits) == 1:
+                    path = hits[0]
+                    filename = os.path.basename(path)
         plans.append({
             "row": n,
             "evidence_id": eid,
